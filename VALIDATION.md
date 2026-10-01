@@ -1,3 +1,30 @@
+# Version 1.0.4 (5) — observed Sponsored-footer cards
+
+Computer Use inspection of the user's open Pinterest home feed identified two
+explicit Sponsored cards: Cece Jewellery and Moonkie. Their labels are nested
+DIVs inside the profile link (`rel=""`) in `data-test-id="pinrep-footer"`.
+The existing promoted-label patterns and SPAN/title selectors missed this form.
+
+A read-only live-DOM check found the new scoped selector in exactly 2 of 26
+loaded grid cards; the other 24 did not match. The app now matches only the
+exact Sponsored label within that footer/profile-link structure and hides the
+whole grid card. An ordinary pin titled Sponsored, including a nofollow title
+link in its footer, remains visible. No advertiser links were opened and no
+user account settings or Chrome page content were changed.
+
+Local protection is merged into bundled, downloaded and older cached rules,
+so a recent saved filter cache cannot suppress this new matcher. The online
+filter source and authentication/presentation logic remain as before.
+
+Focused WebKit regression: 27/27 checks passed, including old-cache merge,
+Sponsored-card hiding, ordinary-title retention and existing callbacks/tints.
+Release simulator and unsigned iPhone builds succeeded. Coverage is established
+for this observed structure; this is not a guarantee that every ad format is
+blocked. The screenshot/browser inspection was of the user's Chrome page;
+other mobile-only layouts may still need their own observed rules.
+
+---
+
 # Version 1.0.3 (4) — locked zoom and matching native chrome
 
 Requested behavior: no browser zoom, Pinterest-coloured status/home safe areas,

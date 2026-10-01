@@ -4,7 +4,20 @@ import WebKit
 @MainActor final class FilterStore {
     static let source = URL(string: "https://filters.adtidy.org/extension/ublock/filters/2.txt")!
     static let baseline = ["[data-test-id=\"promoted-pin\"]", "[data-test-id=\"promotedPin\"]", "[data-test-id=\"ad-pin\"]", "[data-test-id=\"pin\"]:has([data-test-id=\"promoted-label\"])"]
-    private(set) var selection = FilterSelection(selectors: baseline)
+    static let localTextRules = [TextRule(
+        container: "[data-grid-item=\"true\"]",
+        label: "[data-test-id=\"pinrep-footer\"] a[rel=\"\"] div",
+        pattern: "^\\s*Sponsored\\s*$",
+        pseudo: nil,
+        hosts: NavigationPolicy.pinterestHosts
+    )]
+    static func withLocalProtection(_ input: FilterSelection) -> FilterSelection {
+        var result = input
+        for selector in baseline { result.add(selector) }
+        for rule in localTextRules where !result.textRules.contains(rule) { result.textRules.append(rule) }
+        return result
+    }
+    private(set) var selection = FilterSelection(selectors: baseline, textRules: localTextRules)
     private(set) var list: WKContentRuleList?
     private(set) var status = "Built-in protection"
     private var updating = false
@@ -25,17 +38,17 @@ import WebKit
     }
     struct Cache: Codable { let selection: FilterSelection; let updated: Date }
     func prepare() async {
-        var bundled = FilterSelection(selectors: Self.baseline)
+        var bundled = Self.withLocalProtection(FilterSelection())
         if let seedURL = Bundle.main.url(forResource: "seed-filters", withExtension: "json"),
            let data = try? Data(contentsOf: seedURL),
-           var seed = try? JSONDecoder().decode(FilterSelection.self, from: data) {
-            for selector in Self.baseline { seed.add(selector) }
-            bundled = seed
+           let seed = try? JSONDecoder().decode(FilterSelection.self, from: data) {
+            bundled = Self.withLocalProtection(seed)
         }
         if let data = try? Data(contentsOf: cacheURL), let cache = try? JSONDecoder().decode(Cache.self, from: data) {
             do {
-                list = try await compile(cache.selection)
-                selection = cache.selection
+                let protected = Self.withLocalProtection(cache.selection)
+                list = try await compile(protected)
+                selection = protected
                 activatedCacheDate = cache.updated
                 status = "Saved filters · \(cache.updated.formatted(date: .abbreviated, time: .omitted))"
                 return
@@ -46,7 +59,7 @@ import WebKit
             selection = valid.0; list = valid.1
             status = "Bundled filters · 1 Oct 2026"
         } catch {
-            selection = FilterSelection(selectors: Self.baseline)
+            selection = Self.withLocalProtection(FilterSelection())
             list = try? await compile(selection)
             status = list == nil ? "Cosmetic protection only" : "Built-in protection"
         }
@@ -80,7 +93,7 @@ import WebKit
             let source = try String(contentsOf: temporary, encoding: .utf8)
             var candidate = FilterParser.parse(source)
             guard !candidate.selectors.isEmpty || !candidate.textRules.isEmpty else { throw FilterError.noRules }
-            for selector in Self.baseline where !candidate.selectors.contains(selector) { candidate.add(selector) }
+            candidate = Self.withLocalProtection(candidate)
             // Validation precedes cache replacement and live activation.
             let validated = try await validate(candidate)
             candidate = validated.0

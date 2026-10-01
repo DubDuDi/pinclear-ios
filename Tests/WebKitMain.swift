@@ -14,6 +14,8 @@ import WebKit
         <div><div style="position:relative"><div data-grid-item="true" id="ad"><div data-test-pin-id="1"><span>Promoted by Acme</span></div></div>
         <div data-grid-item="true" id="organic"><div data-test-pin-id="2"><span>Quiet garden</span></div></div>
         <div data-grid-item="true" id="pseudo"><div data-test-pin-id="3"><a rel="nofollow"><div class="label" style="color:black"><div class="pseudo"></div></div></a></div></div></div></div>
+        <div data-grid-item="true" id="sponsored"><div data-test-id="pin" data-test-pin-id="fixture-ad"><div data-test-id="pinrep-footer"><a rel=""><div>Fixture merchant</div><div><div>Sponsored</div></div></a></div></div></div>
+        <div data-grid-item="true" id="sponsored-title"><div data-test-id="pin" data-test-pin-id="fixture-organic"><h2>Sponsored</h2><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Sponsored</div></a><a><div>Ordinary artist</div></a></div></div></div>
         <p id="ordinary">An article about Promoted by text</p></body></html>
         """
         let data = Data(html.utf8)
@@ -41,13 +43,20 @@ import WebKit
         do {
             let root = URL(fileURLWithPath: CommandLine.arguments[1])
             let source = try String(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]), encoding: .utf8)
-            var selection = FilterParser.parse(source)
-            for selector in FilterStore.baseline { selection.add(selector) }
+            let selection = FilterStore.withLocalProtection(FilterParser.parse(source))
             let store = FilterStore(cacheDirectory: root.appendingPathComponent("build/FilterTestCache"))
             await store.prepare()
             await store.update(force: true)
             check(store.status.hasPrefix("Updated"), "online updater downloads and activates filters")
             check(store.selection.textRules.count >= 2, "online updater retains promoted label rules")
+            check(store.selection.textRules.contains(FilterStore.localTextRules[0]), "online update retains local Sponsored matcher")
+            let cachePath = root.appendingPathComponent("build/FilterTestCache/validated-filters.json")
+            var oldCache = try JSONDecoder().decode(FilterStore.Cache.self, from: Data(contentsOf: cachePath)).selection
+            oldCache.textRules.removeAll { FilterStore.localTextRules.contains($0) }
+            try JSONEncoder().encode(FilterStore.Cache(selection: oldCache, updated: Date())).write(to: cachePath, options: .atomic)
+            let cacheReader = FilterStore(cacheDirectory: root.appendingPathComponent("build/FilterTestCache"))
+            await cacheReader.prepare()
+            check(cacheReader.selection.textRules.contains(FilterStore.localTextRules[0]), "fresh cached rules receive local Sponsored matcher")
             list = try await store.compile(selection)
             check(list != nil, "actual WebKit compiles maintained Pinterest rules")
             let config = WKWebViewConfiguration()
@@ -96,6 +105,8 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#ad')).display === 'none'", "maintained promoted label hidden"),
                     ("getComputedStyle(document.querySelector('#pseudo')).display === 'none'", "maintained CSS pseudo-label hidden"),
                     ("getComputedStyle(document.querySelector('#organic')).display !== 'none'", "organic pin retained"),
+                    ("getComputedStyle(document.querySelector('#sponsored')).display === 'none'", "observed sponsored profile-footer card hidden"),
+                    ("getComputedStyle(document.querySelector('#sponsored-title')).display !== 'none'", "ordinary Sponsored title retained"),
                     ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
                 ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }
                 check(chromePalette?.top == ChromeColor([10,20,30]), "top edge colour reported to native chrome")

@@ -55,7 +55,8 @@ and atomic cache replacement. Failure keeps the last working protection.
 The parser retains each cosmetic rule's Pinterest host scope and applies
 exceptions only on their applicable hosts. It translates a bounded subset of
 promoted-label procedural rules, including CSS pseudo-content, into local DOM
-matching. No downloaded JavaScript runs. Unsupported extended-filter syntax,
+matching. A local exact-label rule also covers the observed Sponsored profile-footer
+cards and is merged even into an older saved cache. No downloaded JavaScript runs. Unsupported extended-filter syntax,
 scriptlets, excluded-host rules and API-response modifications are omitted.
 Invalid CSS candidates are isolated during fallback validation. Network rules
 block five known third-party advertising domains only on Pinterest pages and
