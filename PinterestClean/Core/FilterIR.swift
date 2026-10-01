@@ -61,6 +61,12 @@ struct FilterRule: Codable, Equatable {
     let hosts: [String]
     let payload: FilterPayload
     let reason: String?
+    let isException: Bool
+    let important: Bool
+
+    init(id: FilterRuleID, kind: FilterRuleKind, hosts: [String], payload: FilterPayload, reason: String? = nil, isException: Bool = false, important: Bool = false) {
+        self.id = id; self.kind = kind; self.hosts = hosts; self.payload = payload; self.reason = reason; self.isException = isException; self.important = important
+    }
 }
 
 struct FilterGeneration: Codable, Equatable {

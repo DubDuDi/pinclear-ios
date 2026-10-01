@@ -108,6 +108,25 @@ expect(parsed.textRules.first?.pattern == "Promoted\\s*by|広告", "bounded labe
 expect(parsed.textRules.last?.pseudo == "::before", "pseudo-content label supported")
 expect(FilterParser.parse("pinterest.*##.ad\npinterest.*##.ad").selectors.count == 1, "selectors deduplicated")
 expect(FilterParser.parse("~pinterest.com##.x").selectors.isEmpty, "negative-only domains rejected")
+let typedSource = """
+! comment
+||ads.example^$script,third-party
+@@||ads.example/allowed^$domain=pinterest.com
+pinterest.com##.promo
+pinterest.com#@#.promo
+pinterest.com##div[data-grid-item=\"true\"]:has-text(/Sponsored/i)
+pinterest.com##+js(set-constant, foo, true)
+pinterest.com##^div.ad
+pinterest.com##.ad:remove()
+pinterest.com##.ad:style(display:none)
+"""
+let parsedTyped = FilterParser.parse(sourceID: "fixture", sourceText: typedSource)
+expect(parsedTyped.sourceID == "fixture" && parsedTyped.lineCount == 10, "typed parser preserves source identity and line count")
+expect(parsedTyped.rules.contains { if case .network(let rule) = $0.payload { return rule.pattern == "||ads.example^" && rule.options.contains("third-party") }; return false }, "typed parser reads network options")
+expect(parsedTyped.rules.contains { if case .unsupported = $0.payload { return $0.reason?.contains("scriptlet") == true }; return false }, "typed parser reports scriptlets as unsupported")
+expect(parsedTyped.rules.contains { if case .procedural = $0.payload { return true }; return false }, "typed parser retains supported procedural rules")
+let resolvedTyped = FilterPrecedence.resolve(parsedTyped.rules, for: "www.pinterest.com")
+expect(!resolvedTyped.contains { if case .cosmetic(let rule) = $0.payload { return rule.selector == ".promo" }; return false }, "host exception removes the scoped cosmetic rule")
 if CommandLine.arguments.count > 1 {
  let live = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
  let result = FilterParser.parse(live)

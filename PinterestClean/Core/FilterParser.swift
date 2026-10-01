@@ -24,6 +24,74 @@ struct FilterSelection: Codable {
 }
 
 enum FilterParser {
+    struct ParsedFilterSource {
+        let rules: [FilterRule]
+        let sourceID: String
+        let lineCount: Int
+    }
+
+    static func parse(sourceID: String, sourceText: String) -> ParsedFilterSource {
+        var rules: [FilterRule] = []
+        let lines = sourceText.components(separatedBy: .newlines)
+        for (offset, raw) in lines.enumerated() {
+            let lineNumber = offset + 1
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty, !line.hasPrefix("!") else { continue }
+            let normalized = line.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            let id = FilterRuleID(sourceID: sourceID, line: lineNumber, normalized: normalized)
+            let exception = line.hasPrefix("@@")
+            let body = exception ? String(line.dropFirst(2)) : line
+            if body.contains("##") || body.contains("#@#") {
+                let separator = body.contains("#@#") ? "#@#" : "##"
+                guard let range = body.range(of: separator) else { continue }
+                let hosts = parseHosts(String(body[..<range.lowerBound]))
+                guard !hosts.isEmpty else { continue }
+                let selector = String(body[range.upperBound...])
+                let isException = separator == "#@#"
+                if selector.contains("+js(") {
+                    rules.append(FilterRule(id: id, kind: .unsupported, hosts: hosts, payload: .unsupported("scriptlet"), reason: "unsupported scriptlet", isException: isException))
+                } else if selector.contains("^ ") || selector.contains(":remove") || selector.contains(":style(") {
+                    rules.append(FilterRule(id: id, kind: .unsupported, hosts: hosts, payload: .unsupported("unsupported cosmetic operator"), reason: "unsupported cosmetic operator", isException: isException))
+                } else if let procedural = parseProcedural(selector) {
+                    rules.append(FilterRule(id: id, kind: .procedural, hosts: hosts, payload: .procedural(procedural), isException: isException))
+                } else if standardCSS(selector) {
+                    rules.append(FilterRule(id: id, kind: .cosmetic, hosts: hosts, payload: .cosmetic(CosmeticRule(selector: selector, hosts: hosts)), isException: isException))
+                } else {
+                    rules.append(FilterRule(id: id, kind: .unsupported, hosts: hosts, payload: .unsupported("unsupported selector"), reason: "unsupported selector", isException: isException))
+                }
+                continue
+            }
+            guard body.hasPrefix("||") || body.hasPrefix("|") || body.contains("$") else {
+                rules.append(FilterRule(id: id, kind: .unsupported, hosts: [], payload: .unsupported("unrecognized filter syntax"), reason: "unrecognized filter syntax")); continue
+            }
+            let pieces = body.split(separator: "$", maxSplits: 1, omittingEmptySubsequences: false)
+            let pattern = String(pieces[0])
+            let options = pieces.count == 2 ? pieces[1].split(separator: ",").map(String.init) : []
+            let hosts = options.first(where: { $0.hasPrefix("domain=") }).map { parseHosts(String($0.dropFirst(7))) } ?? NavigationPolicy.pinterestHosts
+            let important = options.contains("important")
+            rules.append(FilterRule(id: id, kind: .network, hosts: hosts, payload: .network(NetworkRule(pattern: pattern, options: options)), isException: exception, important: important))
+        }
+        return ParsedFilterSource(rules: rules, sourceID: sourceID, lineCount: lines.count)
+    }
+
+    private static func parseHosts(_ raw: String) -> [String] {
+        raw.split(separator: ",").flatMap { scope -> [String] in
+            let value = String(scope)
+            guard !value.hasPrefix("~") else { return [] }
+            if value == "pinterest.*" { return NavigationPolicy.pinterestHosts }
+            return NavigationPolicy.pinterestHosts.filter { $0 == value || $0.hasSuffix("." + value) }
+        }
+    }
+
+    private static func parseProcedural(_ selector: String) -> ProceduralRule? {
+        guard let range = selector.range(of: ":has-text("), selector.hasSuffix(")") else { return nil }
+        let container = String(selector[..<range.lowerBound])
+        let expression = String(selector[range.upperBound...].dropLast())
+        let pattern = expression.hasPrefix("/") && expression.dropFirst().contains("/") ? String(expression.dropFirst()) : NSRegularExpression.escapedPattern(for: expression)
+        guard !container.isEmpty, !pattern.isEmpty else { return nil }
+        return ProceduralRule(container: container, label: ":scope", pattern: pattern, pseudo: nil)
+    }
+
     static func parse(_ source: String) -> FilterSelection {
         var result = FilterSelection()
         var exceptions: [String: Set<String>] = [:]
