@@ -78,6 +78,14 @@
     chromeQueued = true;
     setTimeout(() => { chromeQueued = false; reportChrome(); }, 50);
   }
+  function hasGenericAdMarker(card) {
+    const nodes = card.querySelectorAll('[aria-label], [data-test-id], [data-testid], [data-ad], [data-promoted], [class]');
+    for (const node of nodes) {
+      const values = [node.getAttribute('aria-label'), node.getAttribute('data-test-id'), node.getAttribute('data-testid'), node.getAttribute('data-ad'), node.getAttribute('data-promoted'), node.getAttribute('class')].filter(Boolean).join(' ').toLowerCase();
+      if (/\b(sponsored|promoted|advertisement|advertising|promoted-pin|ad-pin)\b/.test(values)) return true;
+    }
+    return false;
+  }
   let queued = false;
   function update() {
     queued = false;
@@ -109,6 +117,9 @@
       }
     }
     const hidden = new Set([...cosmeticHidden, ...textHidden]);
+    document.querySelectorAll('[data-grid-item="true"]').forEach(card => {
+      if (hasGenericAdMarker(card)) hidden.add(card);
+    });
     // Virtualized grids reuse DOM nodes: restore a former ad when it becomes organic.
     document.querySelectorAll('[data-pinterest-clean-hidden="true"]').forEach(el => {
       if (!hidden.has(el)) el.removeAttribute('data-pinterest-clean-hidden');
