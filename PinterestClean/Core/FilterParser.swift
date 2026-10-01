@@ -69,7 +69,7 @@ enum FilterParser {
             let options = pieces.count == 2 ? pieces[1].split(separator: ",").map(String.init) : []
             let hosts = options.first(where: { $0.hasPrefix("domain=") }).map { parseHosts(String($0.dropFirst(7))) } ?? NavigationPolicy.pinterestHosts
             let important = options.contains("important")
-            rules.append(FilterRule(id: id, kind: .network, hosts: hosts, payload: .network(NetworkRule(pattern: pattern, options: options)), isException: exception, important: important))
+            rules.append(FilterRule(id: id, kind: .network, hosts: hosts, payload: .network(NetworkRule(pattern: pattern, options: options, hosts: hosts)), isException: exception, important: important))
         }
         return ParsedFilterSource(rules: rules, sourceID: sourceID, lineCount: lines.count)
     }

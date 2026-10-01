@@ -6,7 +6,10 @@ import WebKit
     static let baseline = ["[data-test-id=\"promoted-pin\"]", "[data-test-id=\"promotedPin\"]", "[data-test-id=\"ad-pin\"]", "[data-test-id=\"pin\"]:has([data-test-id=\"promoted-label\"])"]
     static let localTextRules = [TextRule(
         container: "[data-grid-item=\"true\"]",
-        label: "[data-test-id=\"pinrep-footer\"] a[rel=\"\"] div",
+        // Pinterest now emits promoted footer links with rel="nofollow" as
+        // well as rel="". The nested label shape distinguishes the sponsored
+        // marker from an ordinary pin whose title happens to be "Sponsored".
+        label: "[data-test-id=\"pinrep-footer\"] a[rel] > div > div",
         pattern: "^\\s*Sponsored\\s*$",
         pseudo: nil,
         hosts: NavigationPolicy.pinterestHosts
@@ -18,6 +21,7 @@ import WebKit
         return result
     }
     private(set) var selection = FilterSelection(selectors: baseline, textRules: localTextRules)
+    private(set) var networkRules: [NetworkRule] = []
     private(set) var list: WKContentRuleList?
     private(set) var status = "Built-in protection"
     private var updating = false
@@ -64,18 +68,18 @@ import WebKit
             status = list == nil ? "Cosmetic protection only" : "Built-in protection"
         }
     }
-    private func validate(_ candidate: FilterSelection) async throws -> (FilterSelection, WKContentRuleList) {
-        do { return (candidate, try await compile(candidate)) }
+    private func validate(_ candidate: FilterSelection, networkRules: [NetworkRule] = []) async throws -> (FilterSelection, WKContentRuleList) {
+        do { return (candidate, try await compile(candidate, networkRules: networkRules)) }
         catch {
             // A malformed imported CSS selector must not poison all valid rules.
             var clean = FilterSelection(textRules: candidate.textRules)
             for rule in candidate.cosmeticRules {
                 var single = FilterSelection()
                 single.cosmeticRules = [rule]
-                if (try? await compile(single)) != nil { clean.cosmeticRules.append(rule) }
+                if (try? await compile(single, networkRules: networkRules)) != nil { clean.cosmeticRules.append(rule) }
             }
             guard !clean.cosmeticRules.isEmpty || !clean.textRules.isEmpty else { throw FilterError.noRules }
-            return (clean, try await compile(clean))
+            return (clean, try await compile(clean, networkRules: networkRules))
         }
     }
     func update(force: Bool = false) async {
@@ -92,15 +96,21 @@ import WebKit
             guard size <= 10_000_000, size > 100 else { throw FilterError.invalidResponse }
             let source = try String(contentsOf: temporary, encoding: .utf8)
             var candidate = FilterParser.parse(source)
+            let typed = FilterParser.parse(sourceID: "adguard-base", sourceText: source)
+            let parsedNetworkRules = typed.rules.compactMap { rule -> NetworkRule? in
+                guard !rule.isException, case .network(let value) = rule.payload else { return nil }
+                return value
+            }.prefix(300).map { $0 }
             guard !candidate.selectors.isEmpty || !candidate.textRules.isEmpty else { throw FilterError.noRules }
             candidate = Self.withLocalProtection(candidate)
             // Validation precedes cache replacement and live activation.
-            let validated = try await validate(candidate)
+            let validated = try await validate(candidate, networkRules: parsedNetworkRules)
             candidate = validated.0
             let compiled = validated.1
             let cache = Cache(selection: candidate, updated: Date())
             try JSONEncoder().encode(cache).write(to: cacheURL, options: .atomic)
             selection = candidate
+            networkRules = parsedNetworkRules
             list = compiled
             activatedCacheDate = cache.updated
             status = "Updated \(Date().formatted(date: .abbreviated, time: .shortened)) · \(candidate.selectors.count + candidate.textRules.count) pin rules"
@@ -108,15 +118,15 @@ import WebKit
             status = "Update unavailable · previous protection retained"
         }
     }
-    func compile(_ candidate: FilterSelection) async throws -> WKContentRuleList {
+    func compile(_ candidate: FilterSelection, networkRules: [NetworkRule] = []) async throws -> WKContentRuleList {
         try await withCheckedThrowingContinuation { continuation in
-            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "PinterestClean", encodedContentRuleList: Self.rulesJSON(candidate)) { list, error in
+            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "PinterestClean", encodedContentRuleList: Self.rulesJSON(candidate, networkRules: networkRules)) { list, error in
                 if let list { continuation.resume(returning: list) }
                 else { continuation.resume(throwing: error ?? FilterError.invalidResponse) }
             }
         }
     }
-    nonisolated static func rulesJSON(_ candidate: FilterSelection) -> String {
+    nonisolated static func rulesJSON(_ candidate: FilterSelection, networkRules: [NetworkRule] = []) -> String {
         let domains = NavigationPolicy.pinterestHosts
         var rules: [[String: Any]] = candidate.cosmeticRules.map {
             ["trigger": ["url-filter": ".*", "if-domain": $0.hosts], "action": ["type": "css-display-none", "selector": $0.selector]]
@@ -124,12 +134,22 @@ import WebKit
         for domain in ["doubleclick.net", "googlesyndication.com", "adnxs.com", "adsrvr.org", "amazon-adsystem.com"] {
             rules.append(["trigger": ["url-filter": "^https://([a-z0-9-]+\\.)*" + domain.replacingOccurrences(of: ".", with: "\\.") + "[:/]", "load-type": ["third-party"], "if-domain": domains], "action": ["type": "block"]])
         }
+        for rule in networkRules where !rule.options.contains("important") {
+            guard rule.pattern.hasPrefix("||") else { continue }
+            let raw = String(rule.pattern.dropFirst(2)).replacingOccurrences(of: "^", with: "")
+            guard !raw.contains("|"), raw.unicodeScalars.allSatisfy({ $0.isASCII }) else { continue }
+            let escaped = raw.replacingOccurrences(of: ".", with: "\\.").replacingOccurrences(of: "*", with: ".*")
+            var trigger: [String: Any] = ["url-filter": "^https://([a-z0-9-]+\\.)*" + escaped]
+            if rule.options.contains("third-party") { trigger["load-type"] = ["third-party"] }
+            if !rule.hosts.isEmpty { trigger["if-domain"] = rule.hosts }
+            rules.append(["trigger": trigger, "action": ["type": "block"]])
+        }
         // Login resources are untouched; cosmetic rules are only pin-specific.
         rules.append(["trigger": ["url-filter": "^https://", "if-top-url": NavigationPolicy.roots.flatMap { root in ["^https://" + root.replacingOccurrences(of: ".", with: "\\.") + "/login", "^https://www\\." + root.replacingOccurrences(of: ".", with: "\\.") + "/login"] }], "action": ["type": "ignore-previous-rules"]])
         return String(data: try! JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]), encoding: .utf8)!
     }
     func userScript(enabled: Bool) -> WKUserScript {
-        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "chromeHandler": "pageChrome", "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
+        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "chromeHandler": "pageChrome", "filteringEnabled": enabled, "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
         let data = try! JSONSerialization.data(withJSONObject: config, options: [.sortedKeys])
         let prefix = "window.__pinterestCleanConfig = " + String(data: data, encoding: .utf8)! + ";\n"
         let source = (try? String(contentsOf: Bundle.main.url(forResource: "native", withExtension: "js")!, encoding: .utf8)) ?? ""

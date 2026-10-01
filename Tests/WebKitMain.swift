@@ -15,6 +15,7 @@ import WebKit
         <div data-grid-item="true" id="organic"><div data-test-pin-id="2"><span>Quiet garden</span></div></div>
         <div data-grid-item="true" id="pseudo"><div data-test-pin-id="3"><a rel="nofollow"><div class="label" style="color:black"><div class="pseudo"></div></div></a></div></div></div></div>
         <div data-grid-item="true" id="sponsored"><div data-test-id="pin" data-test-pin-id="fixture-ad"><div data-test-id="pinrep-footer"><a rel=""><div>Fixture merchant</div><div><div>Sponsored</div></div></a></div></div></div>
+        <div data-grid-item="true" id="nofollow-sponsored"><div data-test-id="pin" data-test-pin-id="nofollow-sponsored-ad"><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Merchant</div><div><div>Sponsored</div></div></a></div></div></div>
         <div data-grid-item="true" id="sponsored-title"><div data-test-id="pin" data-test-pin-id="fixture-organic"><h2>Sponsored</h2><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Sponsored</div></a><a><div>Ordinary artist</div></a></div></div></div>
         <p id="ordinary">An article about Promoted by text</p></body></html>
         """
@@ -65,7 +66,7 @@ import WebKit
             config.setURLSchemeHandler(FixtureHandler(), forURLScheme: "pinterest-fixture")
             let data = try JSONEncoder().encode(selection.textRules)
             let textRules = try JSONSerialization.jsonObject(with: data)
-            let payload: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": try JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules)), "textRules": textRules, "chromeHandler": "pageChrome"]
+            let payload: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": try JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules)), "textRules": textRules, "chromeHandler": "pageChrome", "filteringEnabled": true]
             let json = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
             let script = try String(contentsOf: root.appendingPathComponent("PinterestClean/Resources/native.js"), encoding: .utf8)
             config.userContentController.add(self, contentWorld: .world(name: "PinterestCleanPresentation"), name: "pageChrome")
@@ -106,9 +107,16 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#pseudo')).display === 'none'", "maintained CSS pseudo-label hidden"),
                     ("getComputedStyle(document.querySelector('#organic')).display !== 'none'", "organic pin retained"),
                     ("getComputedStyle(document.querySelector('#sponsored')).display === 'none'", "observed sponsored profile-footer card hidden"),
+                    ("getComputedStyle(document.querySelector('#nofollow-sponsored')).display === 'none'", "nofollow sponsored card hidden"),
                     ("getComputedStyle(document.querySelector('#sponsored-title')).display !== 'none'", "ordinary Sponsored title retained"),
                     ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
                 ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }
+                let debugMatches = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                    webView.evaluateJavaScript("window.__pinterestCleanFilterDebug?.enabled === true && window.__pinterestCleanFilterDebug.cosmeticMatches >= 1 && window.__pinterestCleanFilterDebug.textMatches >= 3 && window.__pinterestCleanFilterDebug.hiddenMatches >= 4", in: nil, in: .world(name: "PinterestCleanPresentation")) { result in
+                        continuation.resume(returning: (try? result.get() as? Bool) == true)
+                    }
+                }
+                check(debugMatches, "filter debugger reports live cosmetic and text-rule matches")
                 check(chromePalette?.top == ChromeColor([10,20,30]), "top edge colour reported to native chrome")
                 check(chromePalette?.bottom == ChromeColor([40,50,60]), "bottom edge colour reported independently")
                 _ = try await webView.evaluateJavaScript("document.querySelector('#chrome-top').style.background='rgb(70,80,90)'; document.querySelector('#chrome-bottom').style.background='rgb(100,110,120)'; true;")

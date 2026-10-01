@@ -5,6 +5,11 @@ enum FilterRuleKind: String, Codable { case network, cosmetic, procedural, unsup
 struct NetworkRule: Codable, Equatable {
     let pattern: String
     let options: [String]
+    let hosts: [String]
+
+    init(pattern: String, options: [String], hosts: [String] = NavigationPolicy.pinterestHosts) {
+        self.pattern = pattern; self.options = options; self.hosts = hosts
+    }
 }
 
 struct ProceduralRule: Codable, Equatable {
