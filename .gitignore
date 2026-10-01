@@ -1,0 +1,7 @@
+build/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+
+graphify-out/.graphify*
+graphify-out/.backups/

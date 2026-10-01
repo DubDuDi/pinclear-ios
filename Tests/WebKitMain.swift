@@ -1,0 +1,108 @@
+import Cocoa
+import WebKit
+
+@MainActor final class FixtureHandler: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        let html = """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,maximum-scale=1,user-scalable=no"><style>input{font-size:12px}.pseudo::before{content:var(--label,'Promoted by Acme')}</style></head><body>
+        <input id="field" type="email"><div data-test-id="promoted-pin" id="baseline">Sponsored</div>
+        <div><div style="position:relative"><div data-grid-item="true" id="ad"><div data-test-pin-id="1"><span>Promoted by Acme</span></div></div>
+        <div data-grid-item="true" id="organic"><div data-test-pin-id="2"><span>Quiet garden</span></div></div>
+        <div data-grid-item="true" id="pseudo"><div data-test-pin-id="3"><a rel="nofollow"><div class="label" style="color:black"><div class="pseudo"></div></div></a></div></div></div></div>
+        <p id="ordinary">An article about Promoted by text</p></body></html>
+        """
+        let data = Data(html.utf8)
+        task.didReceive(URLResponse(url: task.request.url!, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
+        task.didReceive(data)
+        task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+@MainActor final class Harness: NSObject, WKNavigationDelegate {
+    var window: NSWindow!
+    var webView: WKWebView!
+    var failures = 0
+    var checks = 0
+    var list: WKContentRuleList?
+    func check(_ condition: Bool, _ message: String) {
+        checks += 1
+        print("\(condition ? "PASS" : "FAIL"): \(message)")
+        if !condition { failures += 1 }
+    }
+    func run() async {
+        do {
+            let root = URL(fileURLWithPath: CommandLine.arguments[1])
+            let source = try String(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]), encoding: .utf8)
+            var selection = FilterParser.parse(source)
+            for selector in FilterStore.baseline { selection.add(selector) }
+            let store = FilterStore(cacheDirectory: root.appendingPathComponent("build/FilterTestCache"))
+            await store.prepare()
+            await store.update(force: true)
+            check(store.status.hasPrefix("Updated"), "online updater downloads and activates filters")
+            check(store.selection.textRules.count >= 2, "online updater retains promoted label rules")
+            list = try await store.compile(selection)
+            check(list != nil, "actual WebKit compiles maintained Pinterest rules")
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            config.setURLSchemeHandler(FixtureHandler(), forURLScheme: "pinterest-fixture")
+            let data = try JSONEncoder().encode(selection.textRules)
+            let textRules = try JSONSerialization.jsonObject(with: data)
+            let payload: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": try JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules)), "textRules": textRules]
+            let json = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
+            let script = try String(contentsOf: root.appendingPathComponent("PinterestClean/Resources/native.js"), encoding: .utf8)
+            config.userContentController.addUserScript(WKUserScript(source: "window.__pinterestCleanConfig = \(json);\n" + script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "PinterestCleanPresentation")))
+            webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+            webView.navigationDelegate = self
+            window = NSWindow(contentRect: webView.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.contentView = webView
+            webView.load(URLRequest(url: URL(string: "pinterest-fixture://www.pinterest.com/")!))
+        } catch { print("FAIL: \(error)"); exit(1) }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor in
+            do {
+                try await Task.sleep(nanoseconds: 400_000_000)
+                for (expression, name) in [
+                    ("parseFloat(getComputedStyle(document.querySelector('#field')).fontSize) >= 16", "input minimum 16px"),
+                    ("!document.querySelector('meta[name=viewport]').content.includes('user-scalable=no')", "accessibility zoom retained"),
+                    ("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')", "edge viewport"),
+                    ("getComputedStyle(document.querySelector('#baseline')).display === 'none'", "baseline ad hidden"),
+                    ("getComputedStyle(document.querySelector('#ad')).display === 'none'", "maintained promoted label hidden"),
+                    ("getComputedStyle(document.querySelector('#pseudo')).display === 'none'", "maintained CSS pseudo-label hidden"),
+                    ("getComputedStyle(document.querySelector('#organic')).display !== 'none'", "organic pin retained"),
+                    ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
+                ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }
+                _ = try await webView.evaluateJavaScript("document.querySelector('#ad span').textContent='Organic pin reused'; let card=document.createElement('div'); card.id='later'; card.setAttribute('data-test-id','promoted-pin'); document.body.appendChild(card); true;")
+                try await Task.sleep(nanoseconds: 400_000_000)
+                check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#ad')).display !== 'none'") as? Bool) == true, "virtualized former ad restored")
+                check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#later')).display === 'none'") as? Bool) == true, "dynamic ad hidden")
+                _ = try await webView.evaluateJavaScript("document.querySelector('#pseudo .pseudo').style.setProperty('--label', '\"Organic label\"'); true;")
+                try await Task.sleep(nanoseconds: 300_000_000)
+                check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#pseudo')).display !== 'none'") as? Bool) == true, "attribute-only former ad restored")
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    webView.evaluateJavaScript("window.__pinterestCleanUpdate({hosts: ['www.pinterest.com'], cosmeticRules: [], textRules: []}); true;", in: nil, in: .world(name: "PinterestCleanPresentation")) { result in
+                        if case .success = result { self.check(true, "isolated-world update call succeeds") }
+                        else { self.check(false, "isolated-world update call succeeds") }
+                        continuation.resume()
+                    }
+                }
+                try await Task.sleep(nanoseconds: 300_000_000)
+                check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#later')).display !== 'none'") as? Bool) == true, "live rules update without page reload")
+                print("\(checks - failures)/\(checks) WebKit checks passed")
+                exit(failures == 0 ? 0 : 1)
+            } catch { print("FAIL: \(error)"); exit(1) }
+        }
+    }
+}
+@main struct Main {
+    @MainActor static func main() {
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        let harness = Harness()
+        Task { await harness.run() }
+        // Fail rather than hang if a WebKit subprocess cannot load.
+        Timer.scheduledTimer(withTimeInterval: 45, repeats: false) { _ in print("FAIL: WebKit harness timed out"); exit(1) }
+        application.run()
+        _ = harness
+    }
+}

@@ -1,0 +1,140 @@
+{
+  "PinterestClean/AppDelegate.swift": {
+    "mtime": 1790855103.0,
+    "seen": 1790856694.914452,
+    "ast_hash": "f9c5c243f2c1d624d99d27549eb6a213",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Core/FilterParser.swift": {
+    "mtime": 1790855636.0,
+    "seen": 1790856694.914455,
+    "ast_hash": "cd73eab5c9ae1a1e194d90b387504bd5",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Core/NavigationPolicy.swift": {
+    "mtime": 1790856493.0,
+    "seen": 1790856694.914457,
+    "ast_hash": "52821dea45622fa4b4924c85c0ffeb7d",
+    "semantic_hash": ""
+  },
+  "PinterestClean/PinterestController.swift": {
+    "mtime": 1790856493.0,
+    "seen": 1790856694.914457,
+    "ast_hash": "aa172fcdae5db6857c8c6f9bd033896a",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json": {
+    "mtime": 1790855210.0,
+    "seen": 1790856694.914458,
+    "ast_hash": "ec1c4971f569fe4c777c1d02ba9e28f9",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/Assets.xcassets/Contents.json": {
+    "mtime": 1790855210.0,
+    "seen": 1790856694.914459,
+    "ast_hash": "5575ff6115dcf93b8ae6abb48031cdd7",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json": {
+    "mtime": 1790855210.0,
+    "seen": 1790856694.914459,
+    "ast_hash": "2105abc9719f5f83c4054f776a18af36",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/native.js": {
+    "mtime": 1790855636.0,
+    "seen": 1790856694.91446,
+    "ast_hash": "38759bc0d78b96e5900792990027dfb8",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/seed-filters.json": {
+    "mtime": 1790856496.0,
+    "seen": 1790856694.91446,
+    "ast_hash": "193b4d00a9e95ef81b48229b5cc5c450",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Web/FilterStore.swift": {
+    "mtime": 1790856245.0,
+    "seen": 1790856694.914461,
+    "ast_hash": "decc21a209ab6abd602d523d401c1ac0",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Web/OAuthController.swift": {
+    "mtime": 1790856493.0,
+    "seen": 1790856694.9144619,
+    "ast_hash": "f700cf04d9f8a95897fbfa5c3642b4a8",
+    "semantic_hash": ""
+  },
+  "Tests/WebKitMain.swift": {
+    "mtime": 1790856245.0,
+    "seen": 1790856694.9144619,
+    "ast_hash": "b1ed4063ca4684de9029afa27cc10bb8",
+    "semantic_hash": ""
+  },
+  "Tests/main.swift": {
+    "mtime": 1790856423.0,
+    "seen": 1790856694.914463,
+    "ast_hash": "524256b327da16a0e2a5be75cb418676",
+    "semantic_hash": ""
+  },
+  "scripts/create-icon.swift": {
+    "mtime": 1790855210.0,
+    "seen": 1790856694.914464,
+    "ast_hash": "10d86d9dfe27ba4095ad2ff3ff90de45",
+    "semantic_hash": ""
+  },
+  "scripts/generate-project.py": {
+    "mtime": 1790855483.0,
+    "seen": 1790856694.914464,
+    "ast_hash": "a349281827799f1dea38642c19f4f9ed",
+    "semantic_hash": ""
+  },
+  "scripts/test-core.sh": {
+    "mtime": 1790854738.0,
+    "seen": 1790856694.914465,
+    "ast_hash": "7682f33c3ab2143d287e2b1e9d3ae694",
+    "semantic_hash": ""
+  },
+  "scripts/test-webkit.sh": {
+    "mtime": 1790855285.0,
+    "seen": 1790856694.914465,
+    "ast_hash": "3f1d20f7e19d024667bc707c2238a0d2",
+    "semantic_hash": ""
+  },
+  "NOTICE.md": {
+    "mtime": 1790855433.0,
+    "seen": 1790856694.9144661,
+    "ast_hash": "31d3ffd99b0fa0096c64f1669f304c70",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1790856091.0,
+    "seen": 1790856694.914467,
+    "ast_hash": "b50f6e51f128f85c5394ea7e8e734e53",
+    "semantic_hash": ""
+  },
+  "VALIDATION.md": {
+    "mtime": 1790856587.0,
+    "seen": 1790856694.914467,
+    "ast_hash": "397084618cb21f97123552bf83d473ba",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-10-01-pinterest-plan.md": {
+    "mtime": 1790856587.0,
+    "seen": 1790856694.914468,
+    "ast_hash": "d81324bb0d4710aa79bd1a56387899e0",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-10-01-pinterest-design.md": {
+    "mtime": 1790854652.0,
+    "seen": 1790856694.914468,
+    "ast_hash": "2c951c6c43f99598553b9e293ab2ab32",
+    "semantic_hash": ""
+  },
+  "PinterestClean/Resources/Assets.xcassets/AppIcon.appiconset/Icon.png": {
+    "mtime": 1790855215.0,
+    "seen": 1790856694.914469,
+    "ast_hash": "0d4b0166454f364a3d5dc17e5678c35a",
+    "semantic_hash": ""
+  }
+}

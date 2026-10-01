@@ -1,0 +1,248 @@
+import UIKit
+import WebKit
+
+@MainActor final class PinterestController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate {
+    private let filters = FilterStore()
+    private let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "2B3A1AA9-4F39-4C3B-9DD9-A76D2377F28E")!)
+    private var webView: WKWebView!
+    private var auth: OAuthController?
+    private var authNavigation: UINavigationController?
+    private let refresh = UIRefreshControl()
+    private let spinner = UIActivityIndicatorView(style: .large)
+    private let recovery = UIStackView()
+    private let errorLabel = UILabel()
+    private let settingsButton = UIButton(type: .system)
+    private var filtersEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "filtersEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "filtersEnabled") }
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(spinner)
+        NSLayoutConstraint.activate([spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor), spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
+        spinner.startAnimating()
+        Task { [weak self] in
+            guard let self else { return }
+            await filters.prepare()
+            buildWebView()
+            filters.onChange = { [weak self] in self?.installProtection() }
+            webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/login/")!))
+            await filters.update()
+        }
+    }
+    private func buildWebView() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsLinkPreview = false
+        webView.isOpaque = false
+        webView.backgroundColor = .systemBackground
+        webView.underPageBackgroundColor = .systemBackground
+        webView.allowsBackForwardNavigationGestures = true
+        webView.scrollView.keyboardDismissMode = .interactive
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.refreshControl = refresh
+        refresh.addTarget(self, action: #selector(reload), for: .valueChanged)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(webView, at: 0)
+        // System-bar backgrounds are edge-to-edge; web controls remain reachable.
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        installProtection()
+        configureRecovery()
+        var buttonConfig = UIButton.Configuration.tinted()
+        buttonConfig.image = UIImage(systemName: "slider.horizontal.3")
+        buttonConfig.cornerStyle = .capsule
+        buttonConfig.baseForegroundColor = .secondaryLabel
+        buttonConfig.baseBackgroundColor = .secondarySystemBackground
+        settingsButton.configuration = buttonConfig
+        settingsButton.accessibilityLabel = "Pinterest Clean settings"
+        settingsButton.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.addTarget(self, action: #selector(showSettings), for: .touchUpInside)
+        view.addSubview(settingsButton)
+        NSLayoutConstraint.activate([
+            settingsButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            settingsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -76),
+            settingsButton.widthAnchor.constraint(equalToConstant: 44), settingsButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+    }
+    private func installProtection() {
+        guard webView != nil else { return }
+        let controller = webView.configuration.userContentController
+        controller.removeAllContentRuleLists()
+        controller.removeAllUserScripts()
+        if filtersEnabled, let list = filters.list { controller.add(list) }
+        let script = filters.userScript(enabled: filtersEnabled)
+        controller.addUserScript(script)
+        // Update the active document in the same isolated world without reloading
+        // an in-progress pin, form, or authentication opener.
+        webView.evaluateJavaScript(script.source, in: nil, in: .world(name: "PinterestCleanPresentation")) { _ in }
+    }
+    private func configureRecovery() {
+        recovery.axis = .vertical
+        recovery.spacing = 16
+        recovery.alignment = .center
+        recovery.translatesAutoresizingMaskIntoConstraints = false
+        let icon = UIImageView(image: UIImage(systemName: "wifi.exclamationmark"))
+        icon.tintColor = .secondaryLabel
+        icon.contentMode = .scaleAspectFit
+        icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        errorLabel.font = .preferredFont(forTextStyle: .body)
+        errorLabel.adjustsFontForContentSizeCategory = true
+        errorLabel.textAlignment = .center
+        errorLabel.numberOfLines = 0
+        let retry = UIButton(type: .system)
+        var config = UIButton.Configuration.filled()
+        config.title = "Try again"
+        config.baseBackgroundColor = UIColor(red: 0.78, green: 0.09, blue: 0.18, alpha: 1)
+        config.cornerStyle = .capsule
+        retry.configuration = config
+        retry.addTarget(self, action: #selector(reload), for: .touchUpInside)
+        [icon, errorLabel, retry].forEach(recovery.addArrangedSubview)
+        view.addSubview(recovery)
+        NSLayoutConstraint.activate([recovery.centerYAnchor.constraint(equalTo: view.centerYAnchor), recovery.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32), recovery.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32)])
+        recovery.isHidden = true
+    }
+    @objc private func reload() {
+        recovery.isHidden = true
+        webView.isHidden = false
+        if webView.url == nil { webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/login/")!)) }
+        else { webView.reload() }
+    }
+    @objc private func showSettings() {
+        let alert = UIAlertController(title: "Pinterest Clean", message: filters.status, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: filtersEnabled ? "Turn ad filtering off" : "Turn ad filtering on", style: .default) { [weak self] _ in
+            guard let self else { return }; filtersEnabled.toggle(); installProtection(); reload()
+        })
+        alert.addAction(UIAlertAction(title: "Update online filters", style: .default) { [weak self] _ in
+            Task { [weak self] in
+                guard let self else { return }; await filters.update(force: true); reload()
+            }
+        })
+        alert.addAction(UIAlertAction(title: "Reload Pinterest", style: .default) { [weak self] _ in self?.reload() })
+        if webView.canGoBack { alert.addAction(UIAlertAction(title: "Back", style: .default) { [weak self] _ in self?.webView.goBack() }) }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.popoverPresentationController?.sourceView = settingsButton
+        alert.popoverPresentationController?.sourceRect = settingsButton.bounds
+        present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.targetFrame?.isMainFrame == false, let top = webView.url,
+           NavigationPolicy.isPinterest(top), NavigationPolicy.isChallenge(url) {
+            decisionHandler(.allow); return
+        }
+        if NavigationPolicy.isPinterest(url) {
+            decisionHandler(.allow)
+            return
+        }
+        let mainFrame = action.targetFrame?.isMainFrame ?? true
+        if mainFrame, action.sourceFrame.isMainFrame, let provider = NavigationPolicy.providerEntry(url),
+           let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) {
+            // Popup actions continue to WKUIDelegate, preserving WebKit's configuration.
+            if action.targetFrame == nil { decisionHandler(.allow); return }
+            decisionHandler(.cancel)
+            beginAuth(configuration: authConfiguration(), request: action.request, provider: provider, isPopup: false)
+            return
+        }
+        if url.absoluteString == "about:blank", action.targetFrame == nil, action.sourceFrame.isMainFrame,
+           let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) { decisionHandler(.allow); return }
+        decisionHandler(.cancel)
+        if mainFrame, action.navigationType == .linkActivated { showBlockedLink() }
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard response.canShowMIMEType, let url = response.response.url, NavigationPolicy.isPinterest(url) || (!response.isForMainFrame && NavigationPolicy.isChallenge(url)) else { decisionHandler(.cancel); return }
+        decisionHandler(.allow)
+    }
+    func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) { completionHandler(nil) }
+    private func showBlockedLink() {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Pinterest only", message: "Links to other websites stay closed in this app.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+    private func authConfiguration() -> WKWebViewConfiguration {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        return config
+    }
+    @discardableResult private func beginAuth(configuration: WKWebViewConfiguration, request: URLRequest, provider: AuthProvider?, isPopup: Bool) -> WKWebView? {
+        guard auth == nil, presentedViewController == nil else { return nil }
+        let controller = OAuthController(configuration: configuration, provider: provider)
+        auth = controller
+        let navigation = UINavigationController(rootViewController: controller)
+        authNavigation = navigation
+        navigation.modalPresentationStyle = .pageSheet
+        navigation.presentationController?.delegate = self
+        controller.onFinish = { [weak self] in self?.finishAuth() }
+        present(navigation, animated: true)
+        navigation.presentationController?.delegate = self
+        if !isPopup { controller.load(request) }
+        return controller.webView
+    }
+    private func finishAuth() {
+        guard auth != nil else { return }
+        auth?.webView.stopLoading()
+        authNavigation?.dismiss(animated: true)
+        auth = nil
+        authNavigation = nil
+        webView.reload()
+    }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { auth?.finish() }
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard action.targetFrame == nil, action.sourceFrame.isMainFrame, let url = action.request.url,
+              let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) else { return nil }
+        if NavigationPolicy.isPinterest(url) {
+            // Ordinary pin target=_blank uses the existing Pinterest surface.
+            if !NavigationPolicy.isLogin(url) { webView.load(action.request); return nil }
+            return beginAuth(configuration: configuration, request: action.request, provider: nil, isPopup: true)
+        }
+        if let provider = NavigationPolicy.providerEntry(url) {
+            return beginAuth(configuration: configuration, request: action.request, provider: provider, isPopup: true)
+        }
+        if url.absoluteString == "about:blank" { return beginAuth(configuration: configuration, request: action.request, provider: nil, isPopup: true) }
+        showBlockedLink()
+        return nil
+    }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView.url == nil { spinner.startAnimating() }
+        recovery.isHidden = true
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        spinner.stopAnimating(); refresh.endRefreshing(); recovery.isHidden = true
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    private func showLoadError(_ error: Error) {
+        spinner.stopAnimating(); refresh.endRefreshing()
+        let nsError = error as NSError
+        guard nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) else { return }
+        errorLabel.text = "Pinterest couldn’t load.\n\n" + error.localizedDescription
+        recovery.isHidden = false
+        webView.isHidden = true
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        guard presentedViewController == nil else { completionHandler(); return }
+        let alert = UIAlertController(title: "Pinterest", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(alert, animated: true)
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard presentedViewController == nil else { completionHandler(false); return }
+        let alert = UIAlertController(title: "Pinterest", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(alert, animated: true)
+    }
+}
