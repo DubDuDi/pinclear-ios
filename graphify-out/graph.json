@@ -30,17 +30,17 @@
       "source_location": "L4"
     },
     {
-      "id": "pinterestclean_web_filterstore_cache",
-      "label": "Cache",
+      "id": "pinterestclean_web_filterstore_filtererror",
+      "label": "FilterError",
       "_callable": true,
       "_callable_class": true,
       "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
+      "community": 11,
+      "community_name": "FilterError",
       "file_type": "code",
-      "norm_label": "cache",
+      "norm_label": "filtererror",
       "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L26"
+      "source_location": "L125"
     },
     {
       "id": "pinterestclean_web_filterstore_filterdownloadguard",
@@ -49,37 +49,11 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "filterdownloadguard",
       "source_file": "PinterestClean/Web/FilterStore.swift",
       "source_location": "L130"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filtererror",
-      "label": "FilterError",
-      "_callable": true,
-      "_callable_class": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "filtererror",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L125"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filterstore",
-      "label": "FilterStore",
-      "_callable": true,
-      "_callable_class": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "filterstore",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L4"
     },
     {
       "id": "pinterestclean_appdelegate_appdelegate",
@@ -88,10 +62,23 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "appdelegate",
       "source_file": "PinterestClean/AppDelegate.swift",
+      "source_location": "L3"
+    },
+    {
+      "id": "pinterestclean_scenedelegate_scenedelegate",
+      "label": "SceneDelegate",
+      "_callable": true,
+      "_callable_class": true,
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "scenedelegate",
+      "source_file": "PinterestClean/SceneDelegate.swift",
       "source_location": "L3"
     },
     {
@@ -166,7 +153,7 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "cosmeticrule",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -179,7 +166,7 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "filterparser",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -192,7 +179,7 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "filterselection",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -205,11 +192,37 @@
       "_callable_class": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "textrule",
       "source_file": "PinterestClean/Core/FilterParser.swift",
       "source_location": "L3"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_cache",
+      "label": "Cache",
+      "_callable": true,
+      "_callable_class": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "cache",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L26"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore",
+      "label": "FilterStore",
+      "_callable": true,
+      "_callable_class": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "filterstore",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L4"
     },
     {
       "id": "pinterestclean_pinterestcontroller_pinterestcontroller_authconfiguration",
@@ -588,6 +601,18 @@
       "source_location": "L226"
     },
     {
+      "id": "pinterestclean_web_oauthcontroller_oauthcontroller_load",
+      "label": ".load()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "PinterestController",
+      "file_type": "code",
+      "norm_label": ".load()",
+      "source_file": "PinterestClean/Web/OAuthController.swift",
+      "source_location": "L62"
+    },
+    {
       "id": "pinterestclean_web_oauthcontroller_oauthcontroller_allowed",
       "label": ".allowed()",
       "_callable": true,
@@ -884,24 +909,12 @@
       "source_location": "L23"
     },
     {
-      "id": "pinterestclean_web_oauthcontroller_oauthcontroller_load",
-      "label": ".load()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 14,
-      "community_name": ".load",
-      "file_type": "code",
-      "norm_label": ".load()",
-      "source_file": "PinterestClean/Web/OAuthController.swift",
-      "source_location": "L62"
-    },
-    {
       "id": "pinterestclean_web_filterstore_filterdownloadguard_urlsession",
       "label": ".urlSession()",
       "_callable": true,
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "metadata": {
         "unresolved_calls": [
@@ -918,206 +931,24 @@
       "source_location": "L131"
     },
     {
-      "id": "pinterestclean_web_filterstore_filterstore_compile",
-      "label": ".compile()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "metadata": {
-        "unresolved_calls": [
-          {
-            "callee": "default",
-            "receiver_type": "WKContentRuleListStore",
-            "lang": "swift",
-            "line": "L100"
-          }
-        ]
-      },
-      "norm_label": ".compile()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L98"
-    },
-    {
       "id": "pinterestclean_web_filterstore_filterstore_init",
       "label": ".init()",
       "_callable": true,
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": ".init()",
       "source_file": "PinterestClean/Web/FilterStore.swift",
       "source_location": "L16"
     },
     {
-      "id": "pinterestclean_web_filterstore_filterstore_prepare",
-      "label": ".prepare()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": ".prepare()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L27"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filterstore_rulesjson",
-      "label": ".rulesJSON()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "metadata": {
-        "unresolved_calls": [
-          {
-            "callee": "data",
-            "receiver_type": "JSONSerialization",
-            "lang": "swift",
-            "line": "L116"
-          }
-        ]
-      },
-      "norm_label": ".rulesjson()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L106"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filterstore_update",
-      "label": ".update()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": ".update()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L68"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filterstore_userscript",
-      "label": ".userScript()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "metadata": {
-        "unresolved_calls": [
-          {
-            "callee": "jsonObject",
-            "receiver_type": "JSONSerialization",
-            "lang": "swift",
-            "line": "L119"
-          },
-          {
-            "callee": "data",
-            "receiver_type": "JSONSerialization",
-            "lang": "swift",
-            "line": "L120"
-          }
-        ]
-      },
-      "norm_label": ".userscript()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L118"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filterstore_validate",
-      "label": ".validate()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": ".validate()",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L54"
-    },
-    {
-      "id": "tests_webkitmain_harness_run",
-      "label": ".run()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "metadata": {
-        "unresolved_calls": [
-          {
-            "callee": "arguments",
-            "receiver_type": "CommandLine",
-            "lang": "swift",
-            "line": "L34"
-          },
-          {
-            "callee": "setURLSchemeHandler",
-            "receiver_type": "WKWebViewConfiguration",
-            "lang": "swift",
-            "line": "L47"
-          },
-          {
-            "callee": "jsonObject",
-            "receiver_type": "JSONSerialization",
-            "lang": "swift",
-            "line": "L49"
-          },
-          {
-            "callee": "data",
-            "receiver_type": "JSONSerialization",
-            "lang": "swift",
-            "line": "L51"
-          },
-          {
-            "callee": "addUserScript",
-            "receiver_type": "WKWebViewConfiguration",
-            "lang": "swift",
-            "line": "L53"
-          },
-          {
-            "callee": "load",
-            "receiver_type": "WKWebView",
-            "lang": "swift",
-            "line": "L58"
-          }
-        ]
-      },
-      "norm_label": ".run()",
-      "source_file": "Tests/WebKitMain.swift",
-      "source_location": "L32"
-    },
-    {
-      "id": "pinterestclean_appdelegate_appdelegate_application",
-      "label": ".application()",
-      "_callable": true,
-      "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
-      "file_type": "code",
-      "metadata": {
-        "unresolved_calls": [
-          {
-            "callee": "makeKeyAndVisible",
-            "receiver_type": "UIWindow",
-            "lang": "swift",
-            "line": "L8"
-          }
-        ]
-      },
-      "norm_label": ".application()",
-      "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L5"
-    },
-    {
       "id": "tests_main_expect",
       "label": "expect()",
       "_callable": true,
       "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
+      "community": 2,
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "expect()",
       "source_file": "Tests/main.swift",
@@ -1128,12 +959,46 @@
       "label": "url()",
       "_callable": true,
       "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
+      "community": 2,
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "url()",
       "source_file": "Tests/main.swift",
       "source_location": "L5"
+    },
+    {
+      "id": "pinterestclean_appdelegate_appdelegate_application",
+      "label": ".application()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": ".application()",
+      "source_file": "PinterestClean/AppDelegate.swift",
+      "source_location": "L4"
+    },
+    {
+      "id": "pinterestclean_scenedelegate_scenedelegate_scene",
+      "label": ".scene()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "metadata": {
+        "unresolved_calls": [
+          {
+            "callee": "makeKeyAndVisible",
+            "receiver_type": "UIWindow",
+            "lang": "swift",
+            "line": "L11"
+          }
+        ]
+      },
+      "norm_label": ".scene()",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L6"
     },
     {
       "id": "tests_webkitmain_fixturehandler_webview",
@@ -1321,7 +1186,7 @@
       "_callable": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": ".parse()",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -1333,7 +1198,7 @@
       "_callable": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "metadata": {
         "unresolved_calls": [
@@ -1355,7 +1220,7 @@
       "_callable": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": ".standardcss()",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -1367,7 +1232,7 @@
       "_callable": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": ".add()",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -1379,11 +1244,171 @@
       "_callable": true,
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": ".init()",
       "source_file": "PinterestClean/Core/FilterParser.swift",
       "source_location": "L15"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_compile",
+      "label": ".compile()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "metadata": {
+        "unresolved_calls": [
+          {
+            "callee": "default",
+            "receiver_type": "WKContentRuleListStore",
+            "lang": "swift",
+            "line": "L100"
+          }
+        ]
+      },
+      "norm_label": ".compile()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L98"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_prepare",
+      "label": ".prepare()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": ".prepare()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L27"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_rulesjson",
+      "label": ".rulesJSON()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "metadata": {
+        "unresolved_calls": [
+          {
+            "callee": "data",
+            "receiver_type": "JSONSerialization",
+            "lang": "swift",
+            "line": "L116"
+          }
+        ]
+      },
+      "norm_label": ".rulesjson()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L106"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_update",
+      "label": ".update()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": ".update()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L68"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_userscript",
+      "label": ".userScript()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "metadata": {
+        "unresolved_calls": [
+          {
+            "callee": "jsonObject",
+            "receiver_type": "JSONSerialization",
+            "lang": "swift",
+            "line": "L119"
+          },
+          {
+            "callee": "data",
+            "receiver_type": "JSONSerialization",
+            "lang": "swift",
+            "line": "L120"
+          }
+        ]
+      },
+      "norm_label": ".userscript()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L118"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filterstore_validate",
+      "label": ".validate()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": ".validate()",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L54"
+    },
+    {
+      "id": "tests_webkitmain_harness_run",
+      "label": ".run()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "metadata": {
+        "unresolved_calls": [
+          {
+            "callee": "arguments",
+            "receiver_type": "CommandLine",
+            "lang": "swift",
+            "line": "L34"
+          },
+          {
+            "callee": "setURLSchemeHandler",
+            "receiver_type": "WKWebViewConfiguration",
+            "lang": "swift",
+            "line": "L47"
+          },
+          {
+            "callee": "jsonObject",
+            "receiver_type": "JSONSerialization",
+            "lang": "swift",
+            "line": "L49"
+          },
+          {
+            "callee": "data",
+            "receiver_type": "JSONSerialization",
+            "lang": "swift",
+            "line": "L51"
+          },
+          {
+            "callee": "addUserScript",
+            "receiver_type": "WKWebViewConfiguration",
+            "lang": "swift",
+            "line": "L53"
+          },
+          {
+            "callee": "load",
+            "receiver_type": "WKWebView",
+            "lang": "swift",
+            "line": "L58"
+          }
+        ]
+      },
+      "norm_label": ".run()",
+      "source_file": "Tests/WebKitMain.swift",
+      "source_location": "L32"
     },
     {
       "id": "scripts_generate_project_add",
@@ -1432,6 +1457,18 @@
       "norm_label": "quote()",
       "source_file": "scripts/generate-project.py",
       "source_location": "L10"
+    },
+    {
+      "id": "scripts_test_launch_command",
+      "label": "command()",
+      "_callable": true,
+      "_origin": "ast",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "file_type": "code",
+      "norm_label": "command()",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L11"
     },
     {
       "id": "pinterestclean_pinterestcontroller_pinterestcontroller_filtersenabled",
@@ -1610,6 +1647,17 @@
       "source_location": ""
     },
     {
+      "id": "pinterestclean_web_oauthcontroller_swift_urlrequest",
+      "label": "URLRequest",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "PinterestController",
+      "file_type": "code",
+      "norm_label": "urlrequest",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "uiadaptivepresentationcontrollerdelegate",
       "label": "UIAdaptivePresentationControllerDelegate",
       "_origin": "ast",
@@ -1643,6 +1691,17 @@
       "source_location": ""
     },
     {
+      "id": "uiviewcontroller",
+      "label": "UIViewController",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "PinterestController",
+      "file_type": "code",
+      "norm_label": "uiviewcontroller",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
       "id": "wkframeinfo",
       "label": "WKFrameInfo",
       "_origin": "ast",
@@ -1650,6 +1709,17 @@
       "community_name": "PinterestController",
       "file_type": "code",
       "norm_label": "wkframeinfo",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "wkuidelegate",
+      "label": "WKUIDelegate",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "PinterestController",
+      "file_type": "code",
+      "norm_label": "wkuidelegate",
       "source_file": "",
       "source_location": ""
     },
@@ -1841,28 +1911,6 @@
       "source_location": ""
     },
     {
-      "id": "uiviewcontroller",
-      "label": "UIViewController",
-      "_origin": "ast",
-      "community": 1,
-      "community_name": "OAuthController",
-      "file_type": "code",
-      "norm_label": "uiviewcontroller",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "wkuidelegate",
-      "label": "WKUIDelegate",
-      "_origin": "ast",
-      "community": 1,
-      "community_name": "OAuthController",
-      "file_type": "code",
-      "norm_label": "wkuidelegate",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
       "id": "pinterestclean_resources_native",
       "label": "native.js",
       "_origin": "ast",
@@ -1874,27 +1922,37 @@
       "source_location": "L1"
     },
     {
-      "id": "appkit",
-      "label": "AppKit",
+      "id": "error",
+      "label": "Error",
       "_origin": "ast",
       "community": 11,
-      "community_name": "AppKit",
+      "community_name": "FilterError",
       "file_type": "code",
-      "norm_label": "appkit",
-      "source_file": "scripts/create-icon.swift",
-      "source_location": "L1",
-      "type": "module"
+      "norm_label": "error",
+      "source_file": "",
+      "source_location": ""
     },
     {
-      "id": "scripts_create_icon",
-      "label": "create-icon.swift",
+      "id": "pinterestclean_web_filterstore_filtererror_invalidresponse",
+      "label": "invalidResponse",
       "_origin": "ast",
       "community": 11,
-      "community_name": "AppKit",
+      "community_name": "FilterError",
       "file_type": "code",
-      "norm_label": "create-icon.swift",
-      "source_file": "scripts/create-icon.swift",
-      "source_location": "L1"
+      "norm_label": "invalidresponse",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L125"
+    },
+    {
+      "id": "pinterestclean_web_filterstore_filtererror_norules",
+      "label": "noRules",
+      "_origin": "ast",
+      "community": 11,
+      "community_name": "FilterError",
+      "file_type": "code",
+      "norm_label": "norules",
+      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "source_location": "L125"
     },
     {
       "id": "docs_superpowers_plans_2026_10_01_pinterest_plan",
@@ -1943,17 +2001,6 @@
       "norm_label": "third-party filter attribution",
       "source_file": "NOTICE.md",
       "source_location": "L1"
-    },
-    {
-      "id": "pinterestclean_web_oauthcontroller_swift_urlrequest",
-      "label": "URLRequest",
-      "_origin": "ast",
-      "community": 14,
-      "community_name": ".load",
-      "file_type": "code",
-      "norm_label": "urlrequest",
-      "source_file": "",
-      "source_location": ""
     },
     {
       "id": "scripts_test_core",
@@ -2040,33 +2087,23 @@
       "source_location": "L1"
     },
     {
-      "id": "date",
-      "label": "Date",
+      "id": "foundation",
+      "label": "Foundation",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
-      "norm_label": "date",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "error",
-      "label": "Error",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "error",
-      "source_file": "",
-      "source_location": ""
+      "norm_label": "foundation",
+      "source_file": "Tests/main.swift",
+      "source_location": "L1",
+      "type": "module"
     },
     {
       "id": "httpurlresponse",
       "label": "HTTPURLResponse",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "httpurlresponse",
       "source_file": "",
@@ -2077,62 +2114,40 @@
       "label": "Int64",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "int64",
       "source_file": "",
       "source_location": ""
     },
     {
-      "id": "pinterestclean_web_filterstore_filtererror_invalidresponse",
-      "label": "invalidResponse",
+      "id": "pinterestclean_core_navigationpolicy",
+      "label": "NavigationPolicy.swift",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
-      "norm_label": "invalidresponse",
+      "norm_label": "navigationpolicy.swift",
+      "source_file": "PinterestClean/Core/NavigationPolicy.swift",
+      "source_location": "L1"
+    },
+    {
+      "id": "pinterestclean_web_filterstore",
+      "label": "FilterStore.swift",
+      "_origin": "ast",
+      "community": 2,
+      "community_name": ".urlSession",
+      "file_type": "code",
+      "norm_label": "filterstore.swift",
       "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L125"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_filtererror_norules",
-      "label": "noRules",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "norules",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
-      "source_location": "L125"
-    },
-    {
-      "id": "pinterestclean_web_filterstore_swift_bool",
-      "label": "Bool",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "bool",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "pinterestclean_web_filterstore_swift_string",
-      "label": "String",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "string",
-      "source_file": "",
-      "source_location": ""
+      "source_location": "L1"
     },
     {
       "id": "pinterestclean_web_filterstore_swift_url",
       "label": "URL",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "url",
       "source_file": "",
@@ -2143,7 +2158,7 @@
       "label": "URLRequest",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "urlrequest",
       "source_file": "",
@@ -2154,20 +2169,9 @@
       "label": "Void",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "void",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "pinterestclean_web_filterstore_swift_wkcontentrulelist",
-      "label": "WKContentRuleList",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "wkcontentrulelist",
       "source_file": "",
       "source_location": ""
     },
@@ -2176,9 +2180,42 @@
       "label": "Sendable",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "sendable",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "tests_main",
+      "label": "main.swift",
+      "_origin": "ast",
+      "community": 2,
+      "community_name": ".urlSession",
+      "file_type": "code",
+      "norm_label": "main.swift",
+      "source_file": "Tests/main.swift",
+      "source_location": "L1"
+    },
+    {
+      "id": "tests_main_swift_bool",
+      "label": "Bool",
+      "_origin": "ast",
+      "community": 2,
+      "community_name": ".urlSession",
+      "file_type": "code",
+      "norm_label": "bool",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "tests_main_swift_string",
+      "label": "String",
+      "_origin": "ast",
+      "community": 2,
+      "community_name": ".urlSession",
+      "file_type": "code",
+      "norm_label": "string",
       "source_file": "",
       "source_location": ""
     },
@@ -2187,7 +2224,7 @@
       "label": "URLSession",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "urlsession",
       "source_file": "",
@@ -2198,7 +2235,7 @@
       "label": "URLSessionDownloadDelegate",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "urlsessiondownloaddelegate",
       "source_file": "",
@@ -2209,7 +2246,7 @@
       "label": "URLSessionDownloadTask",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "urlsessiondownloadtask",
       "source_file": "",
@@ -2220,20 +2257,9 @@
       "label": "URLSessionTask",
       "_origin": "ast",
       "community": 2,
-      "community_name": "FilterStore",
+      "community_name": ".urlSession",
       "file_type": "code",
       "norm_label": "urlsessiontask",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "wkuserscript",
-      "label": "WKUserScript",
-      "_origin": "ast",
-      "community": 2,
-      "community_name": "FilterStore",
-      "file_type": "code",
-      "norm_label": "wkuserscript",
       "source_file": "",
       "source_location": ""
     },
@@ -2242,30 +2268,18 @@
       "label": "Any",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "any",
       "source_file": "",
       "source_location": ""
     },
     {
-      "id": "foundation",
-      "label": "Foundation",
-      "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
-      "file_type": "code",
-      "norm_label": "foundation",
-      "source_file": "Tests/main.swift",
-      "source_location": "L1",
-      "type": "module"
-    },
-    {
       "id": "pinterestclean_appdelegate",
       "label": "AppDelegate.swift",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "appdelegate.swift",
       "source_file": "PinterestClean/AppDelegate.swift",
@@ -2276,9 +2290,31 @@
       "label": "Bool",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "bool",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_appdelegate_swift_uiscene",
+      "label": "UIScene",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uiscene",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_appdelegate_swift_uiscenesession",
+      "label": "UISceneSession",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uiscenesession",
       "source_file": "",
       "source_location": ""
     },
@@ -2287,73 +2323,62 @@
       "label": "PinterestController.swift",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "pinterestcontroller.swift",
       "source_file": "PinterestClean/PinterestController.swift",
       "source_location": "L1"
     },
     {
-      "id": "pinterestclean_web_filterstore",
-      "label": "FilterStore.swift",
+      "id": "pinterestclean_scenedelegate",
+      "label": "SceneDelegate.swift",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
-      "norm_label": "filterstore.swift",
-      "source_file": "PinterestClean/Web/FilterStore.swift",
+      "norm_label": "scenedelegate.swift",
+      "source_file": "PinterestClean/SceneDelegate.swift",
       "source_location": "L1"
+    },
+    {
+      "id": "pinterestclean_scenedelegate_swift_uiscene",
+      "label": "UIScene",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uiscene",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_scenedelegate_swift_uiscenesession",
+      "label": "UISceneSession",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uiscenesession",
+      "source_file": "",
+      "source_location": ""
     },
     {
       "id": "pinterestclean_web_oauthcontroller",
       "label": "OAuthController.swift",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "oauthcontroller.swift",
       "source_file": "PinterestClean/Web/OAuthController.swift",
       "source_location": "L1"
     },
     {
-      "id": "tests_main",
-      "label": "main.swift",
-      "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
-      "file_type": "code",
-      "norm_label": "main.swift",
-      "source_file": "Tests/main.swift",
-      "source_location": "L1"
-    },
-    {
-      "id": "tests_main_swift_bool",
-      "label": "Bool",
-      "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
-      "file_type": "code",
-      "norm_label": "bool",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
-      "id": "tests_main_swift_string",
-      "label": "String",
-      "_origin": "ast",
-      "community": 3,
-      "community_name": "AppDelegate",
-      "file_type": "code",
-      "norm_label": "string",
-      "source_file": "",
-      "source_location": ""
-    },
-    {
       "id": "uiapplication",
       "label": "UIApplication",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "uiapplication",
       "source_file": "",
@@ -2364,7 +2389,7 @@
       "label": "UIApplicationDelegate",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "uiapplicationdelegate",
       "source_file": "",
@@ -2375,7 +2400,7 @@
       "label": "UIKit",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "uikit",
       "source_file": "PinterestClean/Web/OAuthController.swift",
@@ -2387,9 +2412,20 @@
       "label": "UIResponder",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "uiresponder",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "uisceneconfiguration",
+      "label": "UISceneConfiguration",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uisceneconfiguration",
       "source_file": "",
       "source_location": ""
     },
@@ -2398,9 +2434,20 @@
       "label": "UIWindow",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "uiwindow",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "uiwindowscenedelegate",
+      "label": "UIWindowSceneDelegate",
+      "_origin": "ast",
+      "community": 3,
+      "community_name": ".application",
+      "file_type": "code",
+      "norm_label": "uiwindowscenedelegate",
       "source_file": "",
       "source_location": ""
     },
@@ -2409,7 +2456,7 @@
       "label": "WebKit",
       "_origin": "ast",
       "community": 3,
-      "community_name": "AppDelegate",
+      "community_name": ".application",
       "file_type": "code",
       "norm_label": "webkit",
       "source_file": "Tests/WebKitMain.swift",
@@ -2550,17 +2597,6 @@
       "source_location": ""
     },
     {
-      "id": "pinterestclean_core_navigationpolicy",
-      "label": "NavigationPolicy.swift",
-      "_origin": "ast",
-      "community": 5,
-      "community_name": "NavigationPolicy",
-      "file_type": "code",
-      "norm_label": "navigationpolicy.swift",
-      "source_file": "PinterestClean/Core/NavigationPolicy.swift",
-      "source_location": "L1"
-    },
-    {
       "id": "pinterestclean_core_navigationpolicy_authprovider_apple",
       "label": "apple",
       "_origin": "ast",
@@ -2642,9 +2678,20 @@
       "label": "Codable",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "codable",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "date",
+      "label": "Date",
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "date",
       "source_file": "",
       "source_location": ""
     },
@@ -2653,7 +2700,7 @@
       "label": "Equatable",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "equatable",
       "source_file": "",
@@ -2664,7 +2711,7 @@
       "label": "FilterParser.swift",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "filterparser.swift",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -2675,7 +2722,7 @@
       "label": ".selectors",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": ".selectors",
       "source_file": "PinterestClean/Core/FilterParser.swift",
@@ -2686,7 +2733,7 @@
       "label": "Bool",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "bool",
       "source_file": "",
@@ -2697,9 +2744,53 @@
       "label": "String",
       "_origin": "ast",
       "community": 6,
-      "community_name": "FilterSelection",
+      "community_name": "FilterStore",
       "file_type": "code",
       "norm_label": "string",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_web_filterstore_swift_bool",
+      "label": "Bool",
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "bool",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_web_filterstore_swift_string",
+      "label": "String",
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "string",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "pinterestclean_web_filterstore_swift_wkcontentrulelist",
+      "label": "WKContentRuleList",
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "wkcontentrulelist",
+      "source_file": "",
+      "source_location": ""
+    },
+    {
+      "id": "wkuserscript",
+      "label": "WKUserScript",
+      "_origin": "ast",
+      "community": 6,
+      "community_name": "FilterStore",
+      "file_type": "code",
+      "norm_label": "wkuserscript",
       "source_file": "",
       "source_location": ""
     },
@@ -2811,11 +2902,33 @@
       "source_location": "L1"
     },
     {
+      "id": "scripts_test_launch",
+      "label": "test-launch.py",
+      "_origin": "ast",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "file_type": "code",
+      "norm_label": "test-launch.py",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L1"
+    },
+    {
+      "id": "scripts_test_launch_rationale_2",
+      "label": "CLI-only simulator launch regression: verify survival and capture the screen.",
+      "_origin": "ast",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "file_type": "rationale",
+      "norm_label": "cli-only simulator launch regression: verify survival and capture the screen.",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L2"
+    },
+    {
       "id": "readme",
       "label": "README.md",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "page",
       "norm_label": "readme.md",
@@ -2827,7 +2940,7 @@
       "label": "Ad filtering",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "ad filtering",
@@ -2839,7 +2952,7 @@
       "label": "App behavior",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "app behavior",
@@ -2851,7 +2964,7 @@
       "label": "Authentication boundaries",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "authentication boundaries",
@@ -2859,14 +2972,14 @@
       "source_location": "L68"
     },
     {
-      "id": "readme_pinterest_clean",
-      "label": "Pinterest Clean",
+      "id": "readme_pintereset",
+      "label": "pintereset",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
-      "norm_label": "pinterest clean",
+      "norm_label": "pintereset",
       "source_file": "README.md",
       "source_location": "L1"
     },
@@ -2875,7 +2988,7 @@
       "label": "Run",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "run",
@@ -2887,19 +3000,19 @@
       "label": "Source map",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "source map",
       "source_file": "README.md",
-      "source_location": "L130"
+      "source_location": "L142"
     },
     {
       "id": "readme_validation",
       "label": "Validation",
       "_origin": "ast",
       "community": 9,
-      "community_name": "Pinterest Clean",
+      "community_name": "pintereset",
       "file_type": "document",
       "node_kind": "heading",
       "norm_label": "validation",
@@ -2909,6 +3022,7 @@
     {
       "id": "hashlib",
       "label": "hashlib",
+      "_origin": "semantic",
       "community": 8,
       "community_name": "generate-project.py",
       "external": true,
@@ -2920,6 +3034,7 @@
     {
       "id": "json",
       "label": "json",
+      "_origin": "semantic",
       "community": 8,
       "community_name": "generate-project.py",
       "external": true,
@@ -2931,11 +3046,56 @@
     {
       "id": "pathlib",
       "label": "pathlib",
+      "_origin": "semantic",
       "community": 8,
       "community_name": "generate-project.py",
       "external": true,
       "file_type": "concept",
       "norm_label": "pathlib",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "argparse",
+      "label": "argparse",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "argparse",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "re",
+      "label": "re",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "re",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "subprocess",
+      "label": "subprocess",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "subprocess",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "time",
+      "label": "time",
+      "community": 8,
+      "community_name": "generate-project.py",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "time",
       "source_file": "",
       "type": "external"
     }
@@ -3842,18 +4002,6 @@
       "weight": 1.0
     },
     {
-      "source": "pinterestclean_appdelegate_appdelegate",
-      "target": "uiwindow",
-      "relation": "references",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "field",
-      "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L4",
-      "weight": 1.0
-    },
-    {
       "source": "pinterestclean_core_filterparser_cosmeticrule",
       "target": "pinterestclean_core_filterparser_swift_string",
       "relation": "references",
@@ -3971,6 +4119,18 @@
       "context": "field",
       "source_file": "PinterestClean/PinterestController.swift",
       "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_scenedelegate_scenedelegate",
+      "target": "uiwindow",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "field",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L4",
       "weight": 1.0
     },
     {
@@ -4214,6 +4374,18 @@
       "weight": 1.0
     },
     {
+      "source": "pinterestclean_scenedelegate",
+      "target": "uikit",
+      "relation": "imports",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_web_filterstore",
       "target": "foundation",
       "relation": "imports",
@@ -4262,18 +4434,6 @@
       "weight": 1.0
     },
     {
-      "source": "scripts_create_icon",
-      "target": "appkit",
-      "relation": "imports",
-      "_origin": "ast",
-      "confidence": "EXTRACTED",
-      "confidence_score": 1.0,
-      "context": "import",
-      "source_file": "scripts/create-icon.swift",
-      "source_location": "L1",
-      "weight": 1.0
-    },
-    {
       "source": "scripts_generate_project",
       "target": "hashlib",
       "relation": "imports",
@@ -4295,6 +4455,54 @@
       "context": "import",
       "source_file": "scripts/generate-project.py",
       "source_location": "L2",
+      "weight": 1.0
+    },
+    {
+      "source": "scripts_test_launch",
+      "target": "argparse",
+      "relation": "imports",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "scripts_test_launch",
+      "target": "re",
+      "relation": "imports",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "scripts_test_launch",
+      "target": "subprocess",
+      "relation": "imports",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "scripts_test_launch",
+      "target": "time",
+      "relation": "imports",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L3",
       "weight": 1.0
     },
     {
@@ -4346,6 +4554,18 @@
       "weight": 1.0
     },
     {
+      "source": "scripts_test_launch",
+      "target": "pathlib",
+      "relation": "imports_from",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_appdelegate_appdelegate_application",
       "target": "any",
       "relation": "references",
@@ -4354,7 +4574,31 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L5",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_appdelegate_appdelegate_application",
+      "target": "pinterestclean_appdelegate_swift_uiscene",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "PinterestClean/AppDelegate.swift",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_appdelegate_appdelegate_application",
+      "target": "pinterestclean_appdelegate_swift_uiscenesession",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "PinterestClean/AppDelegate.swift",
+      "source_location": "L8",
       "weight": 1.0
     },
     {
@@ -4366,7 +4610,7 @@
       "confidence_score": 1.0,
       "context": "parameter_type",
       "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L5",
+      "source_location": "L8",
       "weight": 1.0
     },
     {
@@ -4811,6 +5055,30 @@
       "context": "parameter_type",
       "source_file": "PinterestClean/PinterestController.swift",
       "source_location": "L226",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_scenedelegate_scenedelegate_scene",
+      "target": "pinterestclean_scenedelegate_swift_uiscene",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_scenedelegate_scenedelegate_scene",
+      "target": "pinterestclean_scenedelegate_swift_uiscenesession",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "parameter_type",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L6",
       "weight": 1.0
     },
     {
@@ -5377,7 +5645,22 @@
         "swift_plain_return": true
       },
       "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L5",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_appdelegate_appdelegate_application",
+      "target": "uisceneconfiguration",
+      "relation": "references",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "return_type",
+      "metadata": {
+        "swift_plain_return": true
+      },
+      "source_file": "PinterestClean/AppDelegate.swift",
+      "source_location": "L8",
       "weight": 1.0
     },
     {
@@ -5857,6 +6140,17 @@
       "weight": 1.0
     },
     {
+      "source": "pinterestclean_scenedelegate",
+      "target": "pinterestclean_scenedelegate_scenedelegate",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_web_filterstore",
       "target": "pinterestclean_web_filterstore_filterdownloadguard",
       "relation": "contains",
@@ -5913,7 +6207,7 @@
     },
     {
       "source": "readme",
-      "target": "readme_pinterest_clean",
+      "target": "readme_pintereset",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
@@ -5923,18 +6217,18 @@
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_source_map",
       "relation": "contains",
       "_origin": "ast",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "README.md",
-      "source_location": "L130",
+      "source_location": "L142",
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_app_behavior",
       "relation": "contains",
       "_origin": "ast",
@@ -5945,7 +6239,7 @@
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_ad_filtering",
       "relation": "contains",
       "_origin": "ast",
@@ -5956,7 +6250,7 @@
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_authentication_boundaries",
       "relation": "contains",
       "_origin": "ast",
@@ -5967,7 +6261,7 @@
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_run",
       "relation": "contains",
       "_origin": "ast",
@@ -5978,7 +6272,7 @@
       "weight": 1.0
     },
     {
-      "source": "readme_pinterest_clean",
+      "source": "readme_pintereset",
       "target": "readme_validation",
       "relation": "contains",
       "_origin": "ast",
@@ -6041,6 +6335,17 @@
       "confidence_score": 1.0,
       "source_file": "scripts/test-core.sh",
       "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "scripts_test_launch",
+      "target": "scripts_test_launch_command",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L11",
       "weight": 1.0
     },
     {
@@ -6231,6 +6536,17 @@
       "weight": 1.0
     },
     {
+      "source": "pinterestclean_scenedelegate_scenedelegate",
+      "target": "uiwindowscenedelegate",
+      "relation": "implements",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_web_filterstore_cache",
       "target": "codable",
       "relation": "implements",
@@ -6341,6 +6657,17 @@
       "weight": 1.0
     },
     {
+      "source": "pinterestclean_scenedelegate_scenedelegate",
+      "target": "uiresponder",
+      "relation": "inherits",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_web_filterstore_filterdownloadguard",
       "target": "nsobject",
       "relation": "inherits",
@@ -6392,7 +6719,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L5",
+      "source_location": "L8",
       "weight": 1.0
     },
     {
@@ -6715,6 +7042,17 @@
       "weight": 1.0
     },
     {
+      "source": "pinterestclean_scenedelegate_scenedelegate",
+      "target": "pinterestclean_scenedelegate_scenedelegate_scene",
+      "relation": "method",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_web_filterstore_filterdownloadguard",
       "target": "pinterestclean_web_filterstore_filterdownloadguard_urlsession",
       "relation": "method",
@@ -7001,6 +7339,17 @@
       "weight": 1.0
     },
     {
+      "source": "scripts_test_launch_rationale_2",
+      "target": "scripts_test_launch",
+      "relation": "rationale_for",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "scripts/test-launch.py",
+      "source_location": "L2",
+      "weight": 1.0
+    },
+    {
       "source": "pinterestclean_pinterestcontroller_pinterestcontroller_beginauth",
       "target": "pinterestclean_web_oauthcontroller_oauthcontroller_load",
       "relation": "calls",
@@ -7205,18 +7554,6 @@
       "weight": 1.0
     },
     {
-      "source": "pinterestclean_appdelegate_appdelegate_application",
-      "target": "pinterestclean_pinterestcontroller_pinterestcontroller",
-      "relation": "calls",
-      "_origin": "ast",
-      "confidence": "INFERRED",
-      "confidence_score": 0.85,
-      "context": "call",
-      "source_file": "PinterestClean/AppDelegate.swift",
-      "source_location": "L7",
-      "weight": 1.0
-    },
-    {
       "source": "pinterestclean_pinterestcontroller_pinterestcontroller",
       "target": "pinterestclean_web_filterstore_filterstore",
       "relation": "calls",
@@ -7226,6 +7563,18 @@
       "context": "call",
       "source_file": "PinterestClean/PinterestController.swift",
       "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "pinterestclean_scenedelegate_scenedelegate_scene",
+      "target": "pinterestclean_pinterestcontroller_pinterestcontroller",
+      "relation": "calls",
+      "_origin": "ast",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "context": "call",
+      "source_file": "PinterestClean/SceneDelegate.swift",
+      "source_location": "L9",
       "weight": 1.0
     },
     {
@@ -7241,5 +7590,6 @@
       "weight": 1.0
     }
   ],
-  "hyperedges": []
+  "hyperedges": [],
+  "built_at_commit": "f7f377824a3a757f5f9e8994bea4c1d8ac6bd168"
 }

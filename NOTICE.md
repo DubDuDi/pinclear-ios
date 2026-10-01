@@ -12,7 +12,7 @@ and when the user chooses Update online filters.
 
 This repository is distributed under GPL-3.0. It is an independent client,
 not a Pinterest product. Pinterest names and website content belong to their
-respective owners. The app icon is an original saved-card mark.
+respective owners. The Pinterest icon is the image supplied by the user for this personal project.
 
 The app intentionally does not import downloaded scriptlets or rewrite
 Pinterest API JSON. Only Pinterest-scoped compatible cosmetic selectors and

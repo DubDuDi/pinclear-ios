@@ -66,7 +66,7 @@ import WebKit
         buttonConfig.baseForegroundColor = .secondaryLabel
         buttonConfig.baseBackgroundColor = .secondarySystemBackground
         settingsButton.configuration = buttonConfig
-        settingsButton.accessibilityLabel = "Pinterest Clean settings"
+        settingsButton.accessibilityLabel = "pintereset settings"
         settingsButton.translatesAutoresizingMaskIntoConstraints = false
         settingsButton.addTarget(self, action: #selector(showSettings), for: .touchUpInside)
         view.addSubview(settingsButton)
@@ -120,7 +120,7 @@ import WebKit
         else { webView.reload() }
     }
     @objc private func showSettings() {
-        let alert = UIAlertController(title: "Pinterest Clean", message: filters.status, preferredStyle: .actionSheet)
+        let alert = UIAlertController(title: "pintereset", message: filters.status, preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: filtersEnabled ? "Turn ad filtering off" : "Turn ad filtering on", style: .default) { [weak self] _ in
             guard let self else { return }; filtersEnabled.toggle(); installProtection(); reload()
         })

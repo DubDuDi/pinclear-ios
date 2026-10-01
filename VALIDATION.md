@@ -1,3 +1,32 @@
+# Version 1.0.1 (2) — iOS 27 startup fix
+
+The previous version reproduced an immediate iOS 27 crash with
+`EXC_BREAKPOINT (SIGTRAP)`. Its top frame was
+`___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`.
+Simulator logs stated that UIScene lifecycle was required for apps built with
+this SDK. The user's pasted report confirmed the same failure.
+
+Fix: AppDelegate supplies the scene configuration; SceneDelegate owns the
+UIWindow initialized with its UIWindowScene; Info.plist declares that scene and
+delegate. Single-scene behavior and the existing persistent WebKit store remain.
+The exact display name is `pintereset`; the icon is a byte-identical copy of the
+user's opaque 1024px Pinterest PNG. Both compiled simulator/device bundles have
+that name, AppIcon and the resolved SceneDelegate class.
+
+CLI-only simulator regression, without Computer Use:
+- Baseline iOS 27 launch-survival test: failed because the process exited.
+- Fixed Debug app on iOS 27: survived 20 seconds and rendered Pinterest login.
+- Fixed Debug app on iOS 26.4: survived 12 seconds and rendered Pinterest login.
+- Fixed Release app on iOS 27: initial and repeat launch-survival checks passed.
+- Policy/filter parser regression: 39/39 checks passed against the existing list.
+- Debug/Release simulator and unsigned Release iPhone builds succeeded.
+- App version increased to 1.0.1 (2). The replacement IPA still requires signing.
+
+No real-account authentication, physical-device installation or OAuth changes
+were part of this fix. The evidence below records the original filtering checks.
+
+---
+
 # Delivery validation — 1 October 2026
 
 Environment: Xcode 27.0 (27A266a), iOS 17 minimum, iPhone 17 Pro simulator on iOS 26.4.

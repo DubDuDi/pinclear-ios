@@ -1,4 +1,4 @@
-# Pinterest Clean
+# pintereset
 
 A standalone iPhone client with a native UIKit shell around Pinterest, isolated
 persistent web storage, conservative ad filtering, and Pinterest-only browsing.
@@ -98,6 +98,18 @@ Primary references:
 
 ## Validation
 
+Startup regression (CLI-only, boot the device first):
+
+```sh
+python3 scripts/test-launch.py <simulator-udid> build/Simulator/Build/Products/Debug-iphonesimulator/PinterestClean.app --duration 20
+```
+
+The app adopts UIKit's scene lifecycle through AppDelegate, SceneDelegate and
+its scene manifest. This is required for apps built with the iOS 27 SDK.
+Version 1.0.1 (2) fixes the legacy-lifecycle startup trap, displays `pintereset`
+and uses the user's supplied Pinterest icon.
+
+
 Run Foundation policy/parser tests:
 
 ```sh
@@ -133,8 +145,9 @@ verification. No real account credentials are part of this repository.
 `Core/FilterParser.swift`: scoped filter conversion without executing source code.
 `Web/FilterStore.swift`: downloads, validation, last-known-good persistence and scripts.
 `Web/OAuthController.swift`: bounded sign-in popup stack and provider navigation.
+`AppDelegate.swift` and `SceneDelegate.swift`: process/scene lifecycle and scene-owned window.
 `PinterestController.swift`: native root, navigation delegates, settings and recovery.
 `Resources/native.js`: isolated viewport, control sizing and cosmetic DOM matching.
 
-The project file and original icon can be regenerated with
-`scripts/generate-project.py` and `scripts/create-icon.swift` respectively.
+The project file can be regenerated with `scripts/generate-project.py`.
+The app uses the user-supplied Pinterest bitmap icon stored in the asset catalog.
