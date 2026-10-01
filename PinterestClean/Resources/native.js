@@ -86,6 +86,16 @@
     }
     return false;
   }
+  function genericAdMarkerValues(card) {
+    const values = [];
+    const nodes = card.querySelectorAll('[aria-label], [data-test-id], [data-testid], [data-ad], [data-promoted], [class]');
+    for (const node of nodes) {
+      const value = [node.getAttribute('aria-label'), node.getAttribute('data-test-id'), node.getAttribute('data-testid'), node.getAttribute('data-ad'), node.getAttribute('data-promoted'), node.getAttribute('class')].filter(Boolean).join(' ');
+      if (value) values.push(value);
+      if (values.length >= 12) break;
+    }
+    return values;
+  }
   let queued = false;
   function update() {
     queued = false;
@@ -117,8 +127,12 @@
       }
     }
     const hidden = new Set([...cosmeticHidden, ...textHidden]);
+    const genericMarkerSamples = [];
     document.querySelectorAll('[data-grid-item="true"]').forEach(card => {
-      if (hasGenericAdMarker(card)) hidden.add(card);
+      if (hasGenericAdMarker(card)) {
+        hidden.add(card);
+        if (genericMarkerSamples.length < 20) genericMarkerSamples.push(genericAdMarkerValues(card));
+      }
     });
     // Virtualized grids reuse DOM nodes: restore a former ad when it becomes organic.
     document.querySelectorAll('[data-pinterest-clean-hidden="true"]').forEach(el => {
@@ -137,7 +151,13 @@
       cosmeticMatches: cosmeticHidden.size,
       textMatches: textHidden.size,
       hiddenMatches: hidden.size
+      , genericMatches: genericMarkerSamples.length
+      , genericMarkerSamples
     });
+    try {
+      console.log('[PinterestClean filter-debug]', JSON.stringify(window.__pinterestCleanFilterDebug));
+      window.webkit?.messageHandlers?.filterDebug?.postMessage(window.__pinterestCleanFilterDebug);
+    } catch (_) {}
     reportChrome();
   }
   function schedule() {

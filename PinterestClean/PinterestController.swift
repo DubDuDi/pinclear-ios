@@ -1,19 +1,44 @@
 import UIKit
 import WebKit
 
-@MainActor final class PinterestController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate {
+@MainActor final class PinterestController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate, WKScriptMessageHandler {
     private let filters = FilterStore()
     private let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "2B3A1AA9-4F39-4C3B-9DD9-A76D2377F28E")!)
     private var webView: WKWebView!
     private var auth: OAuthController?
     private var authNavigation: UINavigationController?
-    private let refresh = UIRefreshControl()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let recovery = UIStackView()
     private let errorLabel = UILabel()
     private var chrome: PageChromeController!
     private var settingsAccess: ThreeFingerSettingsAccess?
     private var settingsAnchor = CGPoint.zero
+    private struct FilterDebugSnapshot: Decodable {
+        let enabled: Bool
+        let host: String
+        let cosmeticRules: Int
+        let textRules: Int
+        let cosmeticMatches: Int
+        let textMatches: Int
+        let hiddenMatches: Int
+
+        var message: String {
+            let state = enabled ? "On" : "Off"
+            return """
+            Filtering: \(state)
+            Host: \(host)
+
+            Configured rules
+            • Cosmetic: \(cosmeticRules)
+            • Text matchers: \(textRules)
+
+            Current document
+            • Cosmetic matches: \(cosmeticMatches)
+            • Text matches: \(textMatches)
+            • Hidden elements: \(hiddenMatches)
+            """
+        }
+    }
     override var preferredStatusBarStyle: UIStatusBarStyle { chrome?.statusBarStyle ?? .default }
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     private var filtersEnabled: Bool {
@@ -42,6 +67,7 @@ import WebKit
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         webView = PinterestWebView(frame: .zero, configuration: config)
+        config.userContentController.add(self, name: "filterDebug")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsLinkPreview = false
@@ -51,8 +77,6 @@ import WebKit
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.keyboardDismissMode = .interactive
         webView.scrollView.contentInsetAdjustmentBehavior = .never
-        webView.scrollView.refreshControl = refresh
-        refresh.addTarget(self, action: #selector(reload), for: .valueChanged)
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(webView, at: 0)
         // System-bar backgrounds are edge-to-edge; web controls remain reachable.
@@ -71,6 +95,10 @@ import WebKit
             self?.settingsAnchor = point
             self?.showSettings()
         }
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "filterDebug" else { return }
+        print("[PinterestClean filter-debug] \(message.body)")
     }
     private func installProtection() {
         guard webView != nil else { return }
@@ -127,6 +155,7 @@ import WebKit
                 guard let self else { return }; await filters.update(force: true); reload()
             }
         })
+        alert.addAction(UIAlertAction(title: "Ad filter diagnostics", style: .default) { [weak self] _ in self?.showFilterDiagnostics() })
         alert.addAction(UIAlertAction(title: "Reload Pinterest", style: .default) { [weak self] _ in self?.reload() })
         if webView.canGoBack { alert.addAction(UIAlertAction(title: "Back", style: .default) { [weak self] _ in self?.webView.goBack() }) }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -134,6 +163,23 @@ import WebKit
         let anchor = settingsAnchor == .zero ? CGPoint(x: view.bounds.midX, y: view.bounds.midY) : settingsAnchor
         alert.popoverPresentationController?.sourceRect = CGRect(x: anchor.x, y: anchor.y, width: 1, height: 1)
         present(alert, animated: true)
+    }
+    private func showFilterDiagnostics() {
+        webView.evaluateJavaScript("JSON.stringify(window.__pinterestCleanFilterDebug || null)", in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
+            guard let self else { return }
+            let message: String
+            if case .success(let value) = result,
+               let json = value as? String,
+               let data = json.data(using: .utf8),
+               let snapshot = try? JSONDecoder().decode(FilterDebugSnapshot.self, from: data) {
+                message = snapshot.message
+            } else {
+                message = "No diagnostics are available for this page yet. Reload Pinterest and try again."
+            }
+            let alert = UIAlertController(title: "Ad filter diagnostics", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            DispatchQueue.main.async { [weak self] in self?.present(alert, animated: true) }
+        }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
@@ -213,13 +259,13 @@ import WebKit
         recovery.isHidden = true
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        spinner.stopAnimating(); refresh.endRefreshing(); recovery.isHidden = true
+        spinner.stopAnimating(); recovery.isHidden = true
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
     private func showLoadError(_ error: Error) {
-        spinner.stopAnimating(); refresh.endRefreshing()
+        spinner.stopAnimating()
         let nsError = error as NSError
         guard nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) else { return }
         errorLabel.text = "Pinterest couldn’t load.\n\n" + error.localizedDescription
