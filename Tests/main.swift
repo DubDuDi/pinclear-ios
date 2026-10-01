@@ -15,6 +15,7 @@ expect(NavigationPolicy.isProviderPage(url("https://accounts.google.com/signin/v
 expect(!NavigationPolicy.isProviderPage(url("https://accounts.google.com.evil.com/signin/"), provider: .google), "provider suffix attack blocked")
 expect(FilterParser.parse("pinterest.*##.ad:upward(1)").selectors.isEmpty, "unsupported operator rejected")
 expect(FilterParser.parse("pinterest.*##.ad:matches-attr(foo)").selectors.isEmpty, "unknown extended selector rejected")
+expect(FilterParser.parse("pinterest.*##div[data-grid-item=\"true\"]:has-text(/Sponsored/)").textRules.contains { $0.label == ":scope" }, "uBlock has-text rule converted to scoped text matcher")
 let scoped = FilterParser.parse("pinterest.com##.ad\npinterest.*##.other\npinterest.com#@#.other")
 expect(scoped.cosmeticRules.first?.hosts == ["pinterest.com", "www.pinterest.com"], "specific filter retains host scope")
 expect(scoped.cosmeticRules.last?.hosts.contains("www.pinterest.co.uk") == true && scoped.cosmeticRules.last?.hosts.contains("www.pinterest.com") == false, "exception removes only matching hosts")

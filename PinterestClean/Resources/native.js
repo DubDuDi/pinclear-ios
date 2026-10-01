@@ -91,28 +91,41 @@
     // Lock browser zoom; minimum input sizing also avoids focus-scale changes.
     const viewportValue = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
     if (viewport.content !== viewportValue) viewport.content = viewportValue;
-    const hidden = new Set();
+    const cosmeticHidden = new Set();
     for (const rule of config.cosmeticRules.filter(rule => rule.hosts.includes(host))) {
-      try { document.querySelectorAll(rule.selector).forEach(el => hidden.add(el)); } catch (_) {}
+      try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
     }
+    const textHidden = new Set();
     for (const rule of rules) {
       let cards;
       try { cards = document.querySelectorAll(rule.container); } catch (_) { continue; }
       for (const card of cards) {
         let labels;
-        try { labels = card.querySelectorAll(rule.label); } catch (_) { continue; }
+          try { labels = rule.label === ':scope' ? [card] : card.querySelectorAll(rule.label); } catch (_) { continue; }
         for (const label of labels) {
           const text = rule.pseudo ? getComputedStyle(label, rule.pseudo).content : label.textContent;
-          if (rule.regex.test(text || '')) { hidden.add(card); break; }
+          if (rule.regex.test(text || '')) { textHidden.add(card); break; }
         }
       }
     }
+    const hidden = new Set([...cosmeticHidden, ...textHidden]);
     // Virtualized grids reuse DOM nodes: restore a former ad when it becomes organic.
     document.querySelectorAll('[data-pinterest-clean-hidden="true"]').forEach(el => {
       if (!hidden.has(el)) el.removeAttribute('data-pinterest-clean-hidden');
     });
     hidden.forEach(el => {
       if (el.getAttribute('data-pinterest-clean-hidden') !== 'true') el.setAttribute('data-pinterest-clean-hidden', 'true');
+    });
+    // Diagnostics contain rule and match counts only: never page text, URLs,
+    // cookies, or references to page elements.
+    window.__pinterestCleanFilterDebug = Object.freeze({
+      enabled: config.filteringEnabled === true,
+      host,
+      cosmeticRules: config.cosmeticRules.filter(rule => rule.hosts.includes(host)).length,
+      textRules: rules.length,
+      cosmeticMatches: cosmeticHidden.size,
+      textMatches: textHidden.size,
+      hiddenMatches: hidden.size
     });
     reportChrome();
   }

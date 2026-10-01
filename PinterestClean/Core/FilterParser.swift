@@ -148,6 +148,15 @@ enum FilterParser {
         }
     }
     private static func procedural(_ selector: String) -> TextRule? {
+        if let hasText = selector.range(of: ":has-text("), selector.hasSuffix(")") {
+            let container = String(selector[..<hasText.lowerBound])
+            let expression = String(selector[hasText.upperBound...].dropLast())
+            guard !container.isEmpty, !expression.isEmpty, expression.count <= 500 else { return nil }
+            let pattern = expression.hasPrefix("/") && expression.dropFirst().contains("/") ? String(expression.dropFirst()) : NSRegularExpression.escapedPattern(for: expression)
+            let permitted = CharacterSet.letters.union(.whitespaces).union(.punctuationCharacters).union(.decimalDigits)
+            guard pattern.unicodeScalars.allSatisfy({ permitted.contains($0) || $0 == "\\" || $0 == "*" || $0 == "." || $0 == "|" || $0 == "(" || $0 == ")" || $0 == "?" || $0 == "+" || $0 == "[" || $0 == "]" || $0 == "^" || $0 == "$" }) else { return nil }
+            return TextRule(container: container, label: ":scope", pattern: pattern, pseudo: nil, hosts: NavigationPolicy.pinterestHosts)
+        }
         guard let has = selector.range(of: ":has("), selector[..<has.lowerBound].contains("data-grid-item") else { return nil }
         let inner = String(selector[has.upperBound...])
         let marker: String
