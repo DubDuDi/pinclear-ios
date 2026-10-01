@@ -11,7 +11,8 @@ import WebKit
         "[data-grid-item=\"true\"]:has([aria-label=\"Sponsored\"])",
         "[data-grid-item=\"true\"]:has([aria-label=\"Promoted\"])",
         "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-label\"])",
-        "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-pin\"])"
+        "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-pin\"])",
+        "[data-grid-item=\"true\"]:has([data-test-id=\"pinrep-footer\"] a[rel=\"\"])"
     ]
     static let localTextRules = [TextRule(
         container: "[data-grid-item=\"true\"]",
