@@ -22,6 +22,14 @@ import WebKit
         pattern: "^\\s*Sponsored\\s*$",
         pseudo: nil,
         hosts: NavigationPolicy.pinterestHosts
+    ), TextRule(
+        container: "[data-grid-item=\"true\"]",
+        // Live Pinterest cards put the advertiser and Sponsored marker inside
+        // one rel="" footer link several wrapper levels deep.
+        label: "[data-test-id=\"pinrep-footer\"] a[rel=\"\"]",
+        pattern: "Sponsored",
+        pseudo: nil,
+        hosts: NavigationPolicy.pinterestHosts
     )]
     static func withLocalProtection(_ input: FilterSelection) -> FilterSelection {
         var result = input
