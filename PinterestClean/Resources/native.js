@@ -81,6 +81,8 @@
   function hasGenericAdMarker(card) {
     const footer = card.querySelector('[data-test-id="pinrep-footer"]');
     if (footer && /Sponsored/i.test(footer.textContent || '') && footer.querySelector('a[href]')) return true;
+    const ownValues = [card.getAttribute('aria-label'), card.getAttribute('data-test-id'), card.getAttribute('data-testid'), card.getAttribute('data-ad'), card.getAttribute('data-promoted'), card.getAttribute('class')].filter(Boolean).join(' ').toLowerCase();
+    if (/\b(sponsored|promoted|advertisement|advertising|promoted-pin|ad-pin)\b/.test(ownValues)) return true;
     const nodes = card.querySelectorAll('[aria-label], [data-test-id], [data-testid], [data-ad], [data-promoted], [class]');
     for (const node of nodes) {
       const values = [node.getAttribute('aria-label'), node.getAttribute('data-test-id'), node.getAttribute('data-testid'), node.getAttribute('data-ad'), node.getAttribute('data-promoted'), node.getAttribute('class')].filter(Boolean).join(' ').toLowerCase();
@@ -97,6 +99,40 @@
       if (values.length >= 12) break;
     }
     return values;
+  }
+  function masonryPosition(card) {
+    const transform = card.style.transform || getComputedStyle(card).transform || '';
+    const match = transform.match(/translateX\(\s*([-+]?\d*\.?\d+)px\s*\)\s*translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/);
+    if (!match) return null;
+    return { x: Number(match[1]), y: Number(match[2]), transform };
+  }
+  function reflowMasonry() {
+    const cards = [...document.querySelectorAll('[data-grid-item="true"][role="listitem"]')];
+    const positioned = cards.map(card => {
+      if (!card.dataset.pinterestCleanOriginalTransform) card.dataset.pinterestCleanOriginalTransform = card.style.transform || '';
+      if (!card.dataset.pinterestCleanOriginalHeight) card.dataset.pinterestCleanOriginalHeight = card.style.height || '';
+      const original = card.dataset.pinterestCleanOriginalTransform || '';
+      const match = original.match(/translateX\(\s*([-+]?\d*\.?\d+)px\s*\)\s*translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/);
+      return match ? { card, x: Number(match[1]), y: Number(match[2]), height: card.offsetHeight || parseFloat(card.style.height) || 0, hidden: card.getAttribute('data-pinterest-clean-hidden') === 'true' } : null;
+    }).filter(Boolean);
+    const hidden = positioned.filter(item => item.hidden);
+    for (const item of positioned) {
+      if (item.hidden) continue;
+      const shift = hidden.filter(other => Math.abs(other.x - item.x) < 2 && other.y < item.y).reduce((sum, other) => sum + other.height + 1, 0);
+      const original = item.card.dataset.pinterestCleanOriginalTransform || '';
+      if (shift) item.card.style.transform = original.replace(/translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/, `translateY(${item.y - shift}px)`);
+      else item.card.style.transform = original;
+    }
+    const lists = new Set(positioned.map(item => item.card.closest('[role="list"]')).filter(Boolean));
+    for (const list of lists) {
+      if (!list.dataset.pinterestCleanOriginalHeight) list.dataset.pinterestCleanOriginalHeight = list.style.height || '';
+      if (!hidden.length) { list.style.height = list.dataset.pinterestCleanOriginalHeight || ''; continue; }
+      const visibleBottom = positioned.filter(item => !item.hidden).reduce((max, item) => {
+        const shift = hidden.filter(other => Math.abs(other.x - item.x) < 2 && other.y < item.y).reduce((sum, other) => sum + other.height + 1, 0);
+        return Math.max(max, item.y - shift + item.height);
+      }, 0);
+      if (visibleBottom > 0) list.style.height = `${visibleBottom}px`;
+    }
   }
   let queued = false;
   function update() {
@@ -143,6 +179,8 @@
     hidden.forEach(el => {
       if (el.getAttribute('data-pinterest-clean-hidden') !== 'true') el.setAttribute('data-pinterest-clean-hidden', 'true');
     });
+    // Masonry reflow is applied only when a real Pinterest positioned grid is present.
+    reflowMasonry();
     // Diagnostics contain rule and match counts only: never page text, URLs,
     // cookies, or references to page elements.
     window.__pinterestCleanFilterDebug = Object.freeze({
