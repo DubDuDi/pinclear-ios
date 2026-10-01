@@ -16,6 +16,7 @@ import WebKit
         <div data-grid-item="true" id="pseudo"><div data-test-pin-id="3"><a rel="nofollow"><div class="label" style="color:black"><div class="pseudo"></div></div></a></div></div></div></div>
         <div data-grid-item="true" id="sponsored"><div data-test-id="pin" data-test-pin-id="fixture-ad"><div data-test-id="pinrep-footer"><a rel=""><div>Fixture merchant</div><div><div>Sponsored</div></div></a></div></div></div>
         <div data-grid-item="true" id="nofollow-sponsored"><div data-test-id="pin" data-test-pin-id="nofollow-sponsored-ad"><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Merchant</div><div><div>Sponsored</div></div></a></div></div></div>
+        <div data-grid-item="true" id="aria-sponsored"><div data-test-id="pin" aria-label="Sponsored"><div>Merchant creative</div></div></div>
         <div data-grid-item="true" id="sponsored-title"><div data-test-id="pin" data-test-pin-id="fixture-organic"><h2>Sponsored</h2><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Sponsored</div></a><a><div>Ordinary artist</div></a></div></div></div>
         <p id="ordinary">An article about Promoted by text</p></body></html>
         """
@@ -108,6 +109,7 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#organic')).display !== 'none'", "organic pin retained"),
                     ("getComputedStyle(document.querySelector('#sponsored')).display === 'none'", "observed sponsored profile-footer card hidden"),
                     ("getComputedStyle(document.querySelector('#nofollow-sponsored')).display === 'none'", "nofollow sponsored card hidden"),
+                    ("getComputedStyle(document.querySelector('#aria-sponsored')).display === 'none'", "aria sponsored card hidden"),
                     ("getComputedStyle(document.querySelector('#sponsored-title')).display !== 'none'", "ordinary Sponsored title retained"),
                     ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
                 ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }

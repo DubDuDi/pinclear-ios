@@ -3,7 +3,16 @@ import WebKit
 
 @MainActor final class FilterStore {
     static let source = URL(string: "https://filters.adtidy.org/extension/ublock/filters/2.txt")!
-    static let baseline = ["[data-test-id=\"promoted-pin\"]", "[data-test-id=\"promotedPin\"]", "[data-test-id=\"ad-pin\"]", "[data-test-id=\"pin\"]:has([data-test-id=\"promoted-label\"])"]
+    static let baseline = [
+        "[data-test-id=\"promoted-pin\"]",
+        "[data-test-id=\"promotedPin\"]",
+        "[data-test-id=\"ad-pin\"]",
+        "[data-test-id=\"pin\"]:has([data-test-id=\"promoted-label\"])",
+        "[data-grid-item=\"true\"]:has([aria-label=\"Sponsored\"])",
+        "[data-grid-item=\"true\"]:has([aria-label=\"Promoted\"])",
+        "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-label\"])",
+        "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-pin\"])"
+    ]
     static let localTextRules = [TextRule(
         container: "[data-grid-item=\"true\"]",
         // Pinterest now emits promoted footer links with rel="nofollow" as
