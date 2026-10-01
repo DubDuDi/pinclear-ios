@@ -76,13 +76,15 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
     private var redirectContinuation: CheckedContinuation<Void, Never>?
     private var redirectStarts = 0
     private var sawHTTPRedirect = false
+    private var chrome: PageChromeController?
+    private var settingsAccess: ThreeFingerSettingsAccess?
     override func viewDidLoad() {
         super.viewDidLoad()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.setURLSchemeHandler(AuthFixtureHandler(), forURLScheme: "pinterest-fixture")
-        mainView = WKWebView(frame: view.bounds, configuration: config)
+        mainView = PinterestWebView(frame: view.bounds, configuration: config)
         mainView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mainView.navigationDelegate = self
         mainView.uiDelegate = self
@@ -112,7 +114,7 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
         let permitted = NavigationPolicy.canOpenAuthBlank(initiator: httpsFixtureURL(action.sourceFrame.request.url), sourceIsMainFrame: action.sourceFrame.isMainFrame, topLevelURL: httpsFixtureURL(mainView.url))
         check(permitted && action.request.url?.absoluteString == "about:blank", "production blank-first GIS popup gate accepts trusted iframe")
         guard permitted else { return nil }
-        let child = WKWebView(frame: CGRect(x: -500, y: 0, width: 390, height: 600), configuration: config)
+        let child = PinterestWebView(frame: CGRect(x: -500, y: 0, width: 390, height: 600), configuration: config)
         child.uiDelegate = self
         child.navigationDelegate = self
         trustedBlanks.insert(ObjectIdentifier(child))
@@ -157,10 +159,41 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
         if webView === redirectView { sawHTTPRedirect = true }
     }
+    private func runPresentationChecks() async throws {
+        mainView.pageZoom = 2
+        mainView.scrollView.setZoomScale(2, animated: false)
+        mainView.setNeedsLayout(); mainView.layoutIfNeeded()
+        print("PRESENTATION_DIAG: pinch=\(String(describing: mainView.scrollView.pinchGestureRecognizer))")
+        check(mainView.scrollView.pinchGestureRecognizer?.isEnabled != true, "native pinch gesture unavailable or disabled")
+        check(mainView.scrollView.minimumZoomScale > 0 && mainView.scrollView.maximumZoomScale == mainView.scrollView.minimumZoomScale, "native zoom range locked at normal fitted scale")
+        check(mainView.pageZoom == 1 && mainView.scrollView.zoomScale == mainView.scrollView.minimumZoomScale, "programmatic zoom cannot change normal page scale")
+        _ = try await mainView.evaluateJavaScript("document.querySelector('#field').focus(); true;")
+        try await Task.sleep(nanoseconds: 250_000_000)
+        mainView.setNeedsLayout(); mainView.layoutIfNeeded()
+        check(mainView.scrollView.zoomScale == mainView.scrollView.minimumZoomScale, "input focus cannot zoom page")
+        print("PRESENTATION_DIAG: fitted=\(mainView.scrollView.minimumZoomScale) contentWidth=\(mainView.scrollView.contentSize.width) visibleWidth=\(mainView.scrollView.bounds.width)")
+        check(mainView.scrollView.contentSize.width <= mainView.scrollView.bounds.width + 1, "provider-style document remains fitted and horizontally reachable")
+        let native = PageChromeController(in: view)
+        chrome = native
+        native.apply(ChromePalette(["top":[10.0,20.0,30.0],"bottom":[240.0,240.0,240.0]])!)
+        view.layoutIfNeeded()
+        check(native.topArea.backgroundColor?.isEqual(UIColor(red: 10.0/255, green: 20.0/255, blue: 30.0/255, alpha: 1)) == true, "native status-area tint matches page top")
+        check(native.bottomArea.backgroundColor?.isEqual(UIColor(red: 240.0/255, green: 240.0/255, blue: 240.0/255, alpha: 1)) == true, "native home-area tint matches page bottom")
+        check(native.statusBarStyle == .lightContent, "dark header gets light status-bar content")
+        native.apply(ChromePalette(["top":[255.0,255.0,255.0],"bottom":[0.0,0.0,0.0]])!)
+        var red: CGFloat = -1, green: CGFloat = -1, blue: CGFloat = -1, alpha: CGFloat = -1
+        native.bottomArea.backgroundColor?.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        print("PRESENTATION_DIAG: status=\(native.statusBarStyle.rawValue) footer=\(red),\(green),\(blue),\(alpha)")
+        check(native.statusBarStyle == .darkContent && red == 0 && green == 0 && blue == 0 && alpha == 1, "native chrome follows changed light header/dark footer")
+        let access = ThreeFingerSettingsAccess(in: view) { _ in }
+        settingsAccess = access
+        check(access.recognizer.numberOfTouchesRequired == 3 && access.recognizer.numberOfTapsRequired == 1, "settings uses three-finger single tap")
+        check(!view.subviews.contains(where: { $0 is UIButton }), "settings gesture adds no floating button")
+    }
     private func runHTTPRedirectFixture() async {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let redirect = WKWebView(frame: CGRect(x: -500, y: 0, width: 390, height: 600), configuration: config)
+        let redirect = PinterestWebView(frame: CGRect(x: -500, y: 0, width: 390, height: 600), configuration: config)
         redirect.navigationDelegate = self
         redirectView = redirect
         view.addSubview(redirect)
@@ -209,6 +242,7 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
                 check(responseGates >= 3, "production response gates exercised on main, iframe and provider")
                 check(oldFinishIgnored, "late content finish cannot complete newer sign-in")
                 await runHTTPRedirectFixture()
+                try await runPresentationChecks()
                 print("AUTH_SIM_RESULT: \(checks - failures)/\(checks) checks passed")
                 exit(failures == 0 ? 0 : 1)
             } catch { print("FAIL: \(error)"); exit(1) }

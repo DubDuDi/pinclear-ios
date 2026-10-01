@@ -1,3 +1,41 @@
+# Version 1.0.3 (4) — locked zoom and matching native chrome
+
+Requested behavior: no browser zoom, Pinterest-coloured status/home safe areas,
+and settings hidden behind a three-finger single tap.
+
+PinterestWebView disables native pinch, keeps pageZoom at 1 and clamps browser
+zoom to the document's normal fitted minimum. This preserves provider documents
+without a mobile viewport: the fixture's 980px layout fits the 402px view rather
+than being clipped. Pinterest's own viewport additionally fixes min/max scale
+at 1 and disables user scaling; input sizes prevent focus zoom. Provider pages
+receive only the native lock, preserving their scripts and supplied popup config.
+
+The isolated presentation script samples top/bottom CSS backgrounds and opacity
+groups independently. Native handling accepts only main-frame HTTPS Pinterest
+origins and bounded RGB data. Safe-area views take those colours and status-bar
+contrast follows the top colour. Scroll tint sampling is separately debounced;
+route/theme/mutation/transition/resize changes refresh it. Home-indicator
+foreground remains system-managed. Background images are not pixel-sampled.
+
+Floating settings UI was removed. ThreeFingerSettingsAccess requires three
+simultaneous touches and one tap, opening the existing native settings sheet.
+
+Verification (CLI/test harnesses only, no Computer Use):
+- Core/filter/colour/return regressions: 67/67 passed against the existing list.
+- Mac WebKit: 23/23 passed including fixed viewport, separate edge colours,
+  dynamic changes, grouped translucency and async sign-in callback preservation.
+- iOS 27 native fixture: 25/25 passed including pinch unavailable/disabled,
+  native fitted-scale lock, focus/programmatic zoom refusal, provider fitting,
+  safe-area colours/status contrast, three-finger configuration/no floating
+  button, and all prior callback/HTTP-redirect cases.
+- Release simulator and unsigned iPhone builds succeeded.
+
+Physical three-finger gesture delivery and OS-level accessibility Zoom were not
+exercised by the CLI fixture. OS accessibility magnification is outside the app's
+browser zoom controls. Real-account OAuth success remains account-dependent.
+
+---
+
 # Version 1.0.2 (3) — Google callback handoff
 
 User symptom: Google remembered the account, then Pinterest stayed on its login

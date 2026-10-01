@@ -11,7 +11,11 @@ import WebKit
     private let spinner = UIActivityIndicatorView(style: .large)
     private let recovery = UIStackView()
     private let errorLabel = UILabel()
-    private let settingsButton = UIButton(type: .system)
+    private var chrome: PageChromeController!
+    private var settingsAccess: ThreeFingerSettingsAccess?
+    private var settingsAnchor = CGPoint.zero
+    override var preferredStatusBarStyle: UIStatusBarStyle { chrome?.statusBarStyle ?? .default }
+    override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     private var filtersEnabled: Bool {
         get { UserDefaults.standard.object(forKey: "filtersEnabled") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "filtersEnabled") }
@@ -37,7 +41,7 @@ import WebKit
         config.websiteDataStore = store
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = PinterestWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsLinkPreview = false
@@ -58,23 +62,15 @@ import WebKit
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        chrome = PageChromeController(in: view)
+        chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
+        chrome.attach(to: webView)
         installProtection()
         configureRecovery()
-        var buttonConfig = UIButton.Configuration.tinted()
-        buttonConfig.image = UIImage(systemName: "slider.horizontal.3")
-        buttonConfig.cornerStyle = .capsule
-        buttonConfig.baseForegroundColor = .secondaryLabel
-        buttonConfig.baseBackgroundColor = .secondarySystemBackground
-        settingsButton.configuration = buttonConfig
-        settingsButton.accessibilityLabel = "pintereset settings"
-        settingsButton.translatesAutoresizingMaskIntoConstraints = false
-        settingsButton.addTarget(self, action: #selector(showSettings), for: .touchUpInside)
-        view.addSubview(settingsButton)
-        NSLayoutConstraint.activate([
-            settingsButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            settingsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -76),
-            settingsButton.widthAnchor.constraint(equalToConstant: 44), settingsButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
+        settingsAccess = ThreeFingerSettingsAccess(in: view) { [weak self] point in
+            self?.settingsAnchor = point
+            self?.showSettings()
+        }
     }
     private func installProtection() {
         guard webView != nil else { return }
@@ -120,6 +116,8 @@ import WebKit
         else { webView.reload() }
     }
     @objc private func showSettings() {
+        guard presentedViewController == nil else { return }
+        view.endEditing(true)
         let alert = UIAlertController(title: "pintereset", message: filters.status, preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: filtersEnabled ? "Turn ad filtering off" : "Turn ad filtering on", style: .default) { [weak self] _ in
             guard let self else { return }; filtersEnabled.toggle(); installProtection(); reload()
@@ -132,8 +130,9 @@ import WebKit
         alert.addAction(UIAlertAction(title: "Reload Pinterest", style: .default) { [weak self] _ in self?.reload() })
         if webView.canGoBack { alert.addAction(UIAlertAction(title: "Back", style: .default) { [weak self] _ in self?.webView.goBack() }) }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.popoverPresentationController?.sourceView = settingsButton
-        alert.popoverPresentationController?.sourceRect = settingsButton.bounds
+        alert.popoverPresentationController?.sourceView = view
+        let anchor = settingsAnchor == .zero ? CGPoint(x: view.bounds.midX, y: view.bounds.midY) : settingsAnchor
+        alert.popoverPresentationController?.sourceRect = CGRect(x: anchor.x, y: anchor.y, width: 1, height: 1)
         present(alert, animated: true)
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

@@ -72,6 +72,12 @@ continuation.willNavigate(in: 1, to: url("https://accounts.google.com/o/oauth2/v
 continuation.didStart(in: 1, navigation: 300)
 continuation.providerAttempt(in: 2, ancestors: [1], startsNewFlow: false)
 expect(continuation.didFinish(in: 1, navigation: 300, url: url("https://www.pinterest.com/")) != nil, "inherited provider popup keeps original redirect flow")
+expect(ChromeColor([0,0,0])?.usesLightContent == true, "dark page edge needs light status content")
+expect(ChromeColor([255,255,255])?.usesLightContent == false, "light page edge needs dark status content")
+expect(ChromeColor([Double.nan,0,0]) == nil, "invalid colour rejected")
+expect(ChromeColor([256,0,0]) == nil, "out-of-range colour rejected")
+let palette = ChromePalette(["top":[10.0,20.0,30.0],"bottom":[240.0,241.0,242.0]])
+expect(palette?.top == ChromeColor([10,20,30]) && palette?.bottom == ChromeColor([240,241,242]), "header and footer colours remain independent")
 let sample = """
 pinterest.*##[data-test-id="promoted-pin"]
 pinterest.com##.keep

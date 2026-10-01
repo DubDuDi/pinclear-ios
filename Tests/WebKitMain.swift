@@ -10,7 +10,7 @@ import WebKit
         }
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,maximum-scale=1,user-scalable=no"><style>input{font-size:12px}.pseudo::before{content:var(--label,'Promoted by Acme')}</style></head><body>
-        <input id="field" type="email"><div data-test-id="promoted-pin" id="baseline">Sponsored</div>
+        <header id="chrome-top" style="position:fixed;top:0;left:0;width:100%;height:20px;background:rgb(10,20,30);z-index:100"></header><footer id="chrome-bottom" style="position:fixed;bottom:0;left:0;width:100%;height:20px;background:rgb(40,50,60);z-index:100"></footer><input id="field" type="email"><div data-test-id="promoted-pin" id="baseline">Sponsored</div>
         <div><div style="position:relative"><div data-grid-item="true" id="ad"><div data-test-pin-id="1"><span>Promoted by Acme</span></div></div>
         <div data-grid-item="true" id="organic"><div data-test-pin-id="2"><span>Quiet garden</span></div></div>
         <div data-grid-item="true" id="pseudo"><div data-test-pin-id="3"><a rel="nofollow"><div class="label" style="color:black"><div class="pseudo"></div></div></a></div></div></div></div>
@@ -23,7 +23,7 @@ import WebKit
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
-@MainActor final class Harness: NSObject, WKNavigationDelegate, WKUIDelegate {
+@MainActor final class Harness: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
     var failures = 0
@@ -31,6 +31,7 @@ import WebKit
     var list: WKContentRuleList?
     var popup: WKWebView?
     var startedChecks = false
+    var chromePalette: ChromePalette?
     func check(_ condition: Bool, _ message: String) {
         checks += 1
         print("\(condition ? "PASS" : "FAIL"): \(message)")
@@ -55,9 +56,10 @@ import WebKit
             config.setURLSchemeHandler(FixtureHandler(), forURLScheme: "pinterest-fixture")
             let data = try JSONEncoder().encode(selection.textRules)
             let textRules = try JSONSerialization.jsonObject(with: data)
-            let payload: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": try JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules)), "textRules": textRules]
+            let payload: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": try JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules)), "textRules": textRules, "chromeHandler": "pageChrome"]
             let json = String(data: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
             let script = try String(contentsOf: root.appendingPathComponent("PinterestClean/Resources/native.js"), encoding: .utf8)
+            config.userContentController.add(self, contentWorld: .world(name: "PinterestCleanPresentation"), name: "pageChrome")
             config.userContentController.addUserScript(WKUserScript(source: "window.__pinterestCleanConfig = \(json);\n" + script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "PinterestCleanPresentation")))
             webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
             webView.navigationDelegate = self
@@ -66,6 +68,9 @@ import WebKit
             window.contentView = webView
             webView.load(URLRequest(url: URL(string: "pinterest-fixture://www.pinterest.com/")!))
         } catch { print("FAIL: \(error)"); exit(1) }
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        chromePalette = ChromePalette(message.body)
     }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let child = WKWebView(frame: .zero, configuration: configuration)
@@ -85,7 +90,7 @@ import WebKit
                 try await Task.sleep(nanoseconds: 400_000_000)
                 for (expression, name) in [
                     ("parseFloat(getComputedStyle(document.querySelector('#field')).fontSize) >= 16", "input minimum 16px"),
-                    ("!document.querySelector('meta[name=viewport]').content.includes('user-scalable=no')", "accessibility zoom retained"),
+                    ("document.querySelector('meta[name=viewport]').content.includes('user-scalable=no') && document.querySelector('meta[name=viewport]').content.includes('maximum-scale=1') && document.querySelector('meta[name=viewport]').content.includes('minimum-scale=1')", "browser viewport locked to 1x"),
                     ("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')", "edge viewport"),
                     ("getComputedStyle(document.querySelector('#baseline')).display === 'none'", "baseline ad hidden"),
                     ("getComputedStyle(document.querySelector('#ad')).display === 'none'", "maintained promoted label hidden"),
@@ -93,6 +98,15 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#organic')).display !== 'none'", "organic pin retained"),
                     ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
                 ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }
+                check(chromePalette?.top == ChromeColor([10,20,30]), "top edge colour reported to native chrome")
+                check(chromePalette?.bottom == ChromeColor([40,50,60]), "bottom edge colour reported independently")
+                _ = try await webView.evaluateJavaScript("document.querySelector('#chrome-top').style.background='rgb(70,80,90)'; document.querySelector('#chrome-bottom').style.background='rgb(100,110,120)'; true;")
+                try await Task.sleep(nanoseconds: 300_000_000)
+                check(chromePalette?.top == ChromeColor([70,80,90]) && chromePalette?.bottom == ChromeColor([100,110,120]), "native tint follows theme changes")
+                _ = try await webView.evaluateJavaScript("document.body.style.background='white'; const header=document.querySelector('#chrome-top'); header.style.background='transparent'; header.style.opacity='0.5'; header.innerHTML='<div style=\"background:black;width:100%;height:100%\"></div>'; true;")
+                try await Task.sleep(nanoseconds: 300_000_000)
+                check(chromePalette?.top == ChromeColor([128,128,128]), "translucent ancestor composites child as a group")
+                check(chromePalette?.top.usesLightContent == false, "translucent header selects correct status contrast")
                 _ = try await webView.evaluateJavaScript("document.querySelector('#ad span').textContent='Organic pin reused'; let card=document.createElement('div'); card.id='later'; card.setAttribute('data-test-id','promoted-pin'); document.body.appendChild(card); true;")
                 try await Task.sleep(nanoseconds: 400_000_000)
                 check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#ad')).display !== 'none'") as? Bool) == true, "virtualized former ad restored")

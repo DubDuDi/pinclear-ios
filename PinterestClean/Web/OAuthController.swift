@@ -18,7 +18,7 @@ import WebKit
     init(configuration: WKWebViewConfiguration, provider: AuthProvider?) {
         // Keep WebKit's supplied configuration and opener; strip only app rules.
         configuration.userContentController = WKUserContentController()
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = PinterestWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
         if let provider { providers[ObjectIdentifier(webView)] = provider; returnTracker.providerAttempt(in: ObjectIdentifier(webView)) }
         pinterestCreatedBlanks.insert(ObjectIdentifier(webView))
@@ -163,7 +163,7 @@ import WebKit
         let childProvider = transition ?? providers[ObjectIdentifier(opener)]
         guard NavigationPolicy.isPinterest(url) || url.absoluteString == "about:blank" || (childProvider.map { NavigationPolicy.isProviderPage(url, provider: $0) } ?? false) else { return nil }
         configuration.userContentController = WKUserContentController()
-        let child = WKWebView(frame: .zero, configuration: configuration)
+        let child = PinterestWebView(frame: .zero, configuration: configuration)
         configure(child)
         let key = ObjectIdentifier(child)
         openers[key] = opener

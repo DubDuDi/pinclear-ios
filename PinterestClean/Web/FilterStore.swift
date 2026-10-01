@@ -116,7 +116,7 @@ import WebKit
         return String(data: try! JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]), encoding: .utf8)!
     }
     func userScript(enabled: Bool) -> WKUserScript {
-        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
+        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "chromeHandler": "pageChrome", "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
         let data = try! JSONSerialization.data(withJSONObject: config, options: [.sortedKeys])
         let prefix = "window.__pinterestCleanConfig = " + String(data: data, encoding: .utf8)! + ";\n"
         let source = (try? String(contentsOf: Bundle.main.url(forResource: "native", withExtension: "js")!, encoding: .utf8)) ?? ""

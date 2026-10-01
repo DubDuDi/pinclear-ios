@@ -20,14 +20,19 @@ and account behavior. The app adds no address field or general browser tabs.
 
 - Persistent data store with its own UUID, isolated from Safari and unrelated
   app web views. The client never extracts or exports account tokens.
-- Full-width Pinterest content with native system-bar backgrounds. The notch,
+- Full-width Pinterest content with independently matched native top/bottom
+  backgrounds. Page-edge colours update with route, theme, scrolling and
+  transitions, including translucent header groups. Status text contrast follows
+  the top colour; the system controls the home-indicator foreground. The notch,
   home indicator and system safe areas remain clear of interactive content.
 - Native back swipe, pull-to-refresh, loading and retry states, inline media,
   platform file uploads, password autofill, and interactive keyboard dismissal.
-- Inputs use a minimum 16px font to avoid iOS focus zoom. Pinch zoom stays
-  available for accessibility; the viewport is normalized without a scale cap.
-- A small floating settings control offers filter on/off, online refresh,
-  page reload and Back. Disabling filters does not disable navigation isolation.
+- Browser zoom is disabled: Pinterest uses a fixed 1x viewport, inputs retain
+  minimum 16px sizing, and native pinch/page/focus scaling is locked. Provider
+  pages keep their normal fitted width while further zoom remains disabled.
+- The floating settings control is hidden. A three-finger single tap anywhere
+  in the Pinterest view opens native settings: filter on/off, online refresh,
+  reload and Back. Disabling filters does not disable navigation isolation.
 - HTTPS navigation checks reject deceptive suffixes, userinfo, nonstandard
   ports, unlisted hosts, custom schemes, nonrenderable downloads and external
   pin links. Response redirects are checked too. Link previews and web context
@@ -142,7 +147,7 @@ scripts/test-webkit.sh "$PWD/build/adguard-base.txt"
 ```
 
 The WebKit harness uses an isolated nonpersistent fixture view and tests actual
-rule compilation, 16px inputs, retained zoom, viewport-fit, text and pseudo-label
+rule compilation, 16px inputs, locked zoom, viewport-fit, text and pseudo-label
 ads, organic content preservation, dynamic DOM changes, attribute-only cell reuse
 and live config updates. It requires macOS WebKit rendering-process access.
 
@@ -164,6 +169,9 @@ verification. No real account credentials are part of this repository.
 `Web/OAuthController.swift`: bounded sign-in popup stack and provider navigation.
 `Web/AuthResume.swift`: safe opener preservation and explicit first-party return.
 `Core/AuthReturnTracker.swift`: navigation/view-scoped completion across redirects and attempts.
+`Web/PinterestWebView.swift`: native fitted-scale zoom lock for all web views.
+`Web/PageChromeController.swift` and `Core/ChromePalette.swift`: trusted page colours and native safe areas.
+`Web/ThreeFingerSettingsAccess.swift`: hidden settings gesture.
 `AppDelegate.swift` and `SceneDelegate.swift`: process/scene lifecycle and scene-owned window.
 `PinterestController.swift`: native root, navigation delegates, settings and recovery.
 `Resources/native.js`: isolated viewport, control sizing and cosmetic DOM matching.
