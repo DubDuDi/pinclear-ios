@@ -22,6 +22,7 @@ import WebKit
         <div data-grid-item="true" id="related-sponsored"><div data-test-id="pin"><div data-test-id="related-pins-name"><div>Merchant</div><div>Sponsored</div></div></div></div>
         <div data-grid-item="true" role="listitem" id="masonry-ad" aria-label="Sponsored" style="transform:translateX(0px) translateY(100px);height:40px"><div data-test-id="pin"></div></div>
         <div data-grid-item="true" role="listitem" id="masonry-after" style="transform:translateX(0px) translateY(141px);height:30px"><div data-test-id="pin"></div></div>
+        <div id="ready-sheet"><h3>Woohoo! You're ready to go.</h3><div data-test-id="app-install-button"><button>Open app</button></div><div data-test-id="skip-app-install-button"><button>Continue in browser</button></div></div>
         <div data-grid-item="true" id="sponsored-title"><div data-test-id="pin" data-test-pin-id="fixture-organic"><h2>Sponsored</h2><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Sponsored</div></a><a><div>Ordinary artist</div></a></div></div></div>
         <p id="ordinary">An article about Promoted by text</p></body></html>
         """
@@ -119,6 +120,7 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#live-shape')).display === 'none'", "live sponsored footer shape hidden"),
                     ("getComputedStyle(document.querySelector('#related-sponsored')).display === 'none'", "related sponsored label hidden"),
                     ("document.querySelector('#masonry-after').style.transform.includes('translateY(100px)')", "masonry reflows after hidden card"),
+                    ("getComputedStyle(document.querySelector('#ready-sheet')).display === 'none'", "Pinterest app-install sheet hidden"),
                     ("getComputedStyle(document.querySelector('#sponsored-title')).display !== 'none'", "ordinary Sponsored title retained"),
                     ("getComputedStyle(document.querySelector('#ordinary')).display !== 'none'", "ordinary article text retained")
                 ] { check((try await webView.evaluateJavaScript(expression) as? Bool) == true, name) }

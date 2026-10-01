@@ -100,6 +100,32 @@
     }
     return values;
   }
+  function hideNativeAppPrompt() {
+    const open = document.querySelector('[data-test-id="app-install-button"]');
+    const skip = document.querySelector('[data-test-id="skip-app-install-button"]');
+    if (!open || !skip) return false;
+    let node = open;
+    while (node && node !== document.body) {
+      if (node.contains(skip) && /ready to go/i.test(node.textContent || '')) {
+        node.setAttribute('data-pinterest-clean-hidden', 'true');
+        node.style.setProperty('display', 'none', 'important');
+        return true;
+      }
+      node = node.parentElement;
+    }
+    for (const heading of document.querySelectorAll('h1, h2, h3')) {
+      if (!/ready to go/i.test(heading.textContent || '')) continue;
+      node = heading;
+      for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
+        if (node.querySelector('[data-test-id="app-install-button"]') && node.querySelector('[data-test-id="skip-app-install-button"]')) {
+          node.setAttribute('data-pinterest-clean-hidden', 'true');
+          node.style.setProperty('display', 'none', 'important');
+          return true;
+        }
+      }
+    }
+    return false;
+  }
   function masonryPosition(card) {
     const transform = card.style.transform || getComputedStyle(card).transform || '';
     const match = transform.match(/translateX\(\s*([-+]?\d*\.?\d+)px\s*\)\s*translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/);
@@ -165,6 +191,7 @@
       }
     }
     const hidden = new Set([...cosmeticHidden, ...textHidden]);
+    const nativeAppPromptHidden = hideNativeAppPrompt();
     const genericMarkerSamples = [];
     document.querySelectorAll('[data-grid-item="true"]').forEach(card => {
       if (hasGenericAdMarker(card)) {
@@ -193,6 +220,7 @@
       hiddenMatches: hidden.size
       , genericMatches: genericMarkerSamples.length
       , genericMarkerSamples
+      , nativeAppPromptHidden
     });
     try {
       console.log('[PinterestClean filter-debug]', JSON.stringify(window.__pinterestCleanFilterDebug));
