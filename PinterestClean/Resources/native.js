@@ -79,6 +79,8 @@
     setTimeout(() => { chromeQueued = false; reportChrome(); }, 50);
   }
   function hasGenericAdMarker(card) {
+    const footer = card.querySelector('[data-test-id="pinrep-footer"]');
+    if (footer && /Sponsored/i.test(footer.textContent || '') && footer.querySelector('a[href]')) return true;
     const nodes = card.querySelectorAll('[aria-label], [data-test-id], [data-testid], [data-ad], [data-promoted], [class]');
     for (const node of nodes) {
       const values = [node.getAttribute('aria-label'), node.getAttribute('data-test-id'), node.getAttribute('data-testid'), node.getAttribute('data-ad'), node.getAttribute('data-promoted'), node.getAttribute('class')].filter(Boolean).join(' ').toLowerCase();

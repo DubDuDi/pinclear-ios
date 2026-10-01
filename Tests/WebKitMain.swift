@@ -18,7 +18,7 @@ import WebKit
         <div data-grid-item="true" id="nofollow-sponsored"><div data-test-id="pin" data-test-pin-id="nofollow-sponsored-ad"><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Merchant</div><div><div>Sponsored</div></div></a></div></div></div>
         <div data-grid-item="true" id="aria-sponsored"><div data-test-id="pin" aria-label="Sponsored"><div>Merchant creative</div></div></div>
         <div data-grid-item="true" id="marker-sponsored"><div data-test-id="pin"><span data-testid="promoted-content">Merchant creative</span></div></div>
-        <div data-grid-item="true" id="live-shape"><div data-test-id="pin"><div data-test-id="pinrep-footer"><a rel=""><div><div><div>Merchant</div><div>Sponsored</div></div></div></a></div></div></div>
+        <div data-grid-item="true" id="live-shape"><div data-test-id="pin"><div data-test-id="pinrep-footer"><a href="https://merchant.example/" rel=""><div><div><div>Merchant</div><div>Sponsored</div></div></div></a></div></div></div>
         <div data-grid-item="true" id="sponsored-title"><div data-test-id="pin" data-test-pin-id="fixture-organic"><h2>Sponsored</h2><div data-test-id="pinrep-footer"><a rel="nofollow"><div>Sponsored</div></a><a><div>Ordinary artist</div></a></div></div></div>
         <p id="ordinary">An article about Promoted by text</p></body></html>
         """
