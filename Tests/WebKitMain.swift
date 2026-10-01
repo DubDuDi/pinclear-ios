@@ -3,6 +3,11 @@ import WebKit
 
 @MainActor final class FixtureHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        if task.request.url?.path == "/oauth-callback" {
+            let data = Data("<script>window.opener.postMessage('fixture-login-complete', '*'); window.close();</script>".utf8)
+            task.didReceive(URLResponse(url: task.request.url!, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
+            task.didReceive(data); task.didFinish(); return
+        }
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,maximum-scale=1,user-scalable=no"><style>input{font-size:12px}.pseudo::before{content:var(--label,'Promoted by Acme')}</style></head><body>
         <input id="field" type="email"><div data-test-id="promoted-pin" id="baseline">Sponsored</div>
@@ -18,12 +23,14 @@ import WebKit
     }
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
-@MainActor final class Harness: NSObject, WKNavigationDelegate {
+@MainActor final class Harness: NSObject, WKNavigationDelegate, WKUIDelegate {
     var window: NSWindow!
     var webView: WKWebView!
     var failures = 0
     var checks = 0
     var list: WKContentRuleList?
+    var popup: WKWebView?
+    var startedChecks = false
     func check(_ condition: Bool, _ message: String) {
         checks += 1
         print("\(condition ? "PASS" : "FAIL"): \(message)")
@@ -44,6 +51,7 @@ import WebKit
             check(list != nil, "actual WebKit compiles maintained Pinterest rules")
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
+            config.preferences.javaScriptCanOpenWindowsAutomatically = true
             config.setURLSchemeHandler(FixtureHandler(), forURLScheme: "pinterest-fixture")
             let data = try JSONEncoder().encode(selection.textRules)
             let textRules = try JSONSerialization.jsonObject(with: data)
@@ -53,12 +61,25 @@ import WebKit
             config.userContentController.addUserScript(WKUserScript(source: "window.__pinterestCleanConfig = \(json);\n" + script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "PinterestCleanPresentation")))
             webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
             webView.navigationDelegate = self
+            webView.uiDelegate = self
             window = NSWindow(contentRect: webView.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.contentView = webView
             webView.load(URLRequest(url: URL(string: "pinterest-fixture://www.pinterest.com/")!))
         } catch { print("FAIL: \(error)"); exit(1) }
     }
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let child = WKWebView(frame: .zero, configuration: configuration)
+        child.uiDelegate = self
+        popup = child
+        return child
+    }
+    func webViewDidClose(_ webView: WKWebView) {
+        resumeAuthenticationOpener(self.webView, reason: .windowClosed)
+        popup = nil
+    }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === self.webView, !startedChecks else { return }
+        startedChecks = true
         Task { @MainActor in
             do {
                 try await Task.sleep(nanoseconds: 400_000_000)
@@ -88,6 +109,10 @@ import WebKit
                 }
                 try await Task.sleep(nanoseconds: 300_000_000)
                 check((try await webView.evaluateJavaScript("getComputedStyle(document.querySelector('#later')).display !== 'none'") as? Bool) == true, "live rules update without page reload")
+                _ = try await webView.evaluateJavaScript("document.querySelector('#field').value='draft@example.invalid'; window.addEventListener('message', event => { if(event.data==='fixture-login-complete') setTimeout(() => document.body.dataset.authCompleted='true',400); }); window.open('/oauth-callback'); true;")
+                try await Task.sleep(nanoseconds: 1_200_000_000)
+                check((try await webView.evaluateJavaScript("document.body.dataset.authCompleted === 'true'") as? Bool) == true, "popup close preserves async Pinterest callback")
+                check((try await webView.evaluateJavaScript("document.querySelector('#field').value === 'draft@example.invalid'") as? Bool) == true, "popup close preserves opener form state")
                 print("\(checks - failures)/\(checks) WebKit checks passed")
                 exit(failures == 0 ? 0 : 1)
             } catch { print("FAIL: \(error)"); exit(1) }

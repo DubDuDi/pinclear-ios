@@ -71,16 +71,21 @@ Pinterest email/password uses its original secure website flow, unmodified
 user agent and isolated persistent cookies. A separate ten-minute sign-in sheet
 handles recognized provider authorization paths. Actual WebKit popup configs
 are retained, including nested windows, so opener relationships survive. Provider
-pages have no ad rules or app scripts. Completion uses the provider's window.close
-or the user's Done action, rather than guessing when a callback has finished.
+pages have no ad rules or app scripts. Closing a provider popup preserves the opener and its asynchronous JavaScript
+callback instead of reloading the Pinterest login page. Google GIS iframes are
+allowed only under a Pinterest top-level page, including their required popup
+initiation. A completed first-party content page can return to the main view;
+resource/callback documents and OAuth-bearing URLs are never treated as completed
+content. Cancel preserves the original page; Done explicitly opens Pinterest home.
 
 **Google OAuth cannot be guaranteed in this client.** Google disallows embedded
 user agents such as WKWebView and can return `disallowed_useragent`. Without
 Pinterest-owned OAuth/native integration and callback authority, an external
 ASWebAuthenticationSession is not a documented way to transfer Pinterest's
 Safari cookies into WKWebView. This app does not spoof its user agent or claim
-such a transfer works. It explains the limitation if a Google request is opened;
-use Pinterest email/password when needed.
+such a transfer works. Compatible Google web flows run without a preemptive
+warning that could interrupt the popup. Pinterest email/password remains an
+alternative if Google rejects the embedded browser.
 
 Pinterest currently documents Facebook login as discontinued. Its Apple login
 instructions refer to iOS availability, but do not establish that Apple login is
@@ -97,6 +102,18 @@ Primary references:
 - https://webkit.org/blog/10882/app-bound-domains/
 
 ## Validation
+
+Credential-free iOS callback regression (uses a separate fixture app/storage):
+
+```sh
+python3 scripts/test-auth-simulator.py <booted-simulator-udid>
+```
+
+The fixture models Google's cross-origin identity iframe, a child popup using
+WebKit's supplied configuration, postMessage forwarding and asynchronous
+Pinterest completion, late navigation ordering, and a loopback HTTP redirect.
+It uses synthetic local URLs and no real accounts.
+
 
 Startup regression (CLI-only, boot the device first):
 
@@ -145,6 +162,8 @@ verification. No real account credentials are part of this repository.
 `Core/FilterParser.swift`: scoped filter conversion without executing source code.
 `Web/FilterStore.swift`: downloads, validation, last-known-good persistence and scripts.
 `Web/OAuthController.swift`: bounded sign-in popup stack and provider navigation.
+`Web/AuthResume.swift`: safe opener preservation and explicit first-party return.
+`Core/AuthReturnTracker.swift`: navigation/view-scoped completion across redirects and attempts.
 `AppDelegate.swift` and `SceneDelegate.swift`: process/scene lifecycle and scene-owned window.
 `PinterestController.swift`: native root, navigation delegates, settings and recovery.
 `Resources/native.js`: isolated viewport, control sizing and cosmetic DOM matching.

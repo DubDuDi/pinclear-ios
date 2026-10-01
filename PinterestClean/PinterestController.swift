@@ -138,30 +138,25 @@ import WebKit
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if action.targetFrame?.isMainFrame == false, let top = webView.url,
-           NavigationPolicy.isPinterest(top), NavigationPolicy.isChallenge(url) {
+        if NavigationPolicy.allowsPinterestFrame(url, isMainFrame: action.targetFrame?.isMainFrame ?? true, topLevelURL: webView.url) {
             decisionHandler(.allow); return
         }
-        if NavigationPolicy.isPinterest(url) {
-            decisionHandler(.allow)
-            return
-        }
         let mainFrame = action.targetFrame?.isMainFrame ?? true
-        if mainFrame, action.sourceFrame.isMainFrame, let provider = NavigationPolicy.providerEntry(url),
-           let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) {
+        if mainFrame, let provider = NavigationPolicy.providerEntry(url),
+           NavigationPolicy.isAuthInitiator(action.sourceFrame.request.url, sourceIsMainFrame: action.sourceFrame.isMainFrame, topLevelURL: webView.url) {
             // Popup actions continue to WKUIDelegate, preserving WebKit's configuration.
             if action.targetFrame == nil { decisionHandler(.allow); return }
             decisionHandler(.cancel)
             beginAuth(configuration: authConfiguration(), request: action.request, provider: provider, isPopup: false)
             return
         }
-        if url.absoluteString == "about:blank", action.targetFrame == nil, action.sourceFrame.isMainFrame,
-           let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) { decisionHandler(.allow); return }
+        if url.absoluteString == "about:blank", action.targetFrame == nil,
+           NavigationPolicy.canOpenAuthBlank(initiator: action.sourceFrame.request.url, sourceIsMainFrame: action.sourceFrame.isMainFrame, topLevelURL: webView.url) { decisionHandler(.allow); return }
         decisionHandler(.cancel)
         if mainFrame, action.navigationType == .linkActivated { showBlockedLink() }
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard response.canShowMIMEType, let url = response.response.url, NavigationPolicy.isPinterest(url) || (!response.isForMainFrame && NavigationPolicy.isChallenge(url)) else { decisionHandler(.cancel); return }
+        guard response.canShowMIMEType, let url = response.response.url, NavigationPolicy.allowsPinterestFrame(url, isMainFrame: response.isForMainFrame, topLevelURL: webView.url) else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) { completionHandler(nil) }
@@ -184,24 +179,24 @@ import WebKit
         authNavigation = navigation
         navigation.modalPresentationStyle = .pageSheet
         navigation.presentationController?.delegate = self
-        controller.onFinish = { [weak self] in self?.finishAuth() }
+        controller.onFinish = { [weak self] reason in self?.finishAuth(reason) }
         present(navigation, animated: true)
         navigation.presentationController?.delegate = self
         if !isPopup { controller.load(request) }
         return controller.webView
     }
-    private func finishAuth() {
+    private func finishAuth(_ reason: AuthExitReason) {
         guard auth != nil else { return }
         auth?.webView.stopLoading()
         authNavigation?.dismiss(animated: true)
         auth = nil
         authNavigation = nil
-        webView.reload()
+        resumeAuthenticationOpener(webView, reason: reason)
     }
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { auth?.finish() }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        guard action.targetFrame == nil, action.sourceFrame.isMainFrame, let url = action.request.url,
-              let source = action.sourceFrame.request.url, NavigationPolicy.isPinterest(source) else { return nil }
+        guard action.targetFrame == nil, let url = action.request.url,
+              NavigationPolicy.isAuthInitiator(action.sourceFrame.request.url, sourceIsMainFrame: action.sourceFrame.isMainFrame, topLevelURL: webView.url) else { return nil }
         if NavigationPolicy.isPinterest(url) {
             // Ordinary pin target=_blank uses the existing Pinterest surface.
             if !NavigationPolicy.isLogin(url) { webView.load(action.request); return nil }

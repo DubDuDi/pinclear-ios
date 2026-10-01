@@ -19,16 +19,48 @@ enum NavigationPolicy {
     static func providerEntry(_ url: URL) -> AuthProvider? {
         guard let host = secureHost(url) else { return nil }
         let path = url.path.lowercased()
-        if host == "accounts.google.com", path.hasPrefix("/o/oauth2/") { return .google }
+        if host == "accounts.google.com", path.hasPrefix("/o/oauth2/") || ["/gsi/select", "/gsi/iframe/select"].contains(path) { return .google }
         if ["facebook.com", "www.facebook.com", "m.facebook.com"].contains(host),
            path == "/dialog/oauth" || path.range(of: "^/v[0-9]+\\.[0-9]+/dialog/oauth$", options: .regularExpression) != nil { return .facebook }
         if host == "appleid.apple.com", path == "/auth/authorize" { return .apple }
         return nil
     }
-    static func providerTransition(_ url: URL, initiator: URL?, isMainFrame: Bool, trustedBlank: Bool) -> AuthProvider? {
-        guard isMainFrame, let initiator,
-              isPinterest(initiator) || (trustedBlank && initiator.absoluteString == "about:blank") else { return nil }
+    static func providerTransition(_ url: URL, initiator: URL?, isMainFrame: Bool, trustedBlank: Bool, topLevelURL: URL? = nil) -> AuthProvider? {
+        guard let initiator else { return nil }
+        let trustedMain = isMainFrame && (isPinterest(initiator) || (trustedBlank && initiator.absoluteString == "about:blank"))
+        let approvedBlankOwner = trustedBlank && (topLevelURL == nil || topLevelURL?.absoluteString == "about:blank")
+        let trustedGIS = !isMainFrame && isGoogleIdentityFrame(initiator) && ((topLevelURL.map(isPinterest) ?? false) || approvedBlankOwner)
+        guard trustedMain || trustedGIS else { return nil }
         return providerEntry(url)
+    }
+    static func isGoogleIdentityFrame(_ url: URL) -> Bool {
+        secureHost(url) == "accounts.google.com" && url.path.hasPrefix("/gsi/")
+    }
+    static func isAuthInitiator(_ url: URL?, sourceIsMainFrame: Bool, topLevelURL: URL?) -> Bool {
+        guard let url else { return false }
+        if sourceIsMainFrame { return isPinterest(url) }
+        return isGoogleIdentityFrame(url) && (topLevelURL.map(isPinterest) ?? false)
+    }
+    static func canOpenAuthBlank(initiator: URL?, sourceIsMainFrame: Bool, topLevelURL: URL?) -> Bool {
+        isAuthInitiator(initiator, sourceIsMainFrame: sourceIsMainFrame, topLevelURL: topLevelURL)
+    }
+    static func allowsPinterestFrame(_ url: URL, isMainFrame: Bool, topLevelURL: URL?) -> Bool {
+        if isPinterest(url) { return true }
+        return !isMainFrame && (topLevelURL.map(isPinterest) ?? false) && (isChallenge(url) || isGoogleIdentityFrame(url))
+    }
+    static func allowsAuthFrame(_ url: URL, isMainFrame: Bool, topLevelURL: URL?, provider: AuthProvider?, trustedBlank: Bool) -> Bool {
+        if isPinterest(url) { return true }
+        if url.absoluteString == "about:blank" { return trustedBlank }
+        if provider.map({ isProviderPage(url, provider: $0) }) == true { return true }
+        return !isMainFrame && (isChallenge(url) || (isGoogleIdentityFrame(url) && topLevelURL.map(isPinterest) == true))
+    }
+    static func isPinterestContent(_ url: URL) -> Bool {
+        guard isPinterest(url), let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let authParameters: Set<String> = ["code", "state", "credential", "id_token", "access_token", "error", "error_description"]
+        guard !(components.queryItems ?? []).contains(where: { authParameters.contains($0.name.lowercased()) }),
+              components.fragment == nil || components.fragment?.isEmpty == true else { return false }
+        let path = url.path.lowercased()
+        return path == "/" || path.hasPrefix("/homefeed/") || path.hasPrefix("/pin/") || path.hasPrefix("/search/")
     }
     static func isProviderPage(_ url: URL, provider: AuthProvider) -> Bool {
         guard let host = secureHost(url) else { return false }

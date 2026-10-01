@@ -1,3 +1,43 @@
+# Version 1.0.2 (3) — Google callback handoff
+
+User symptom: Google remembered the account, then Pinterest stayed on its login
+screen. Two concrete wrapper failures were identified: Google GIS iframe/popup
+navigation was blocked, and closing the provider popup reloaded the opener,
+interrupting the site's asynchronous session callback.
+
+The credential-free WebKit regression reproduced lost callback and form state
+under the old reload behavior; both pass when the opener is preserved. Root
+and bounded auth views now share HTTPS/exact-host frame gates. Only Google
+GIS iframe paths under Pinterest, and proven blank children they create, can
+initiate their provider popup. No Google account/token values are read or
+forwarded by native code. The website handles its original credential callback.
+
+Completion is scoped to a view/ancestor branch and an eligible WKNavigation,
+including HTTP redirects within that same navigation. Older content loads,
+unrelated siblings, callback/resource documents, auth-bearing query/fragment
+URLs and superseded attempts cannot auto-complete the session. Inherited
+provider popups retain the original flow. Cancel/window.close preserve the
+opener; Done explicitly opens Pinterest home. The preemptive Google warning
+was removed so it does not interrupt an otherwise compatible web flow.
+
+Evidence:
+- Core navigation/return/filter tests: 62/62 passed against the existing list.
+- Mac WebKit checks: 18/18 passed, including async callback/form preservation.
+- Separate iOS 27 fixture: 14/14 passed. It uses the shared production action/
+  response gates and return tracker, a blank-first Google-style cross-origin
+  iframe popup, delayed postMessage completion, a late content-load finish,
+  and a real HTTP 302 on loopback. No real Google/Pinterest account is used.
+- Optimized simulator and unsigned iPhone builds succeeded.
+- iOS 27 Release app launch-survival check passed.
+
+The fixture's HTTP transport exception is limited to its separate test app;
+the production app's transport policy and persistent store identifier are
+unchanged. The real Google/Pinterest account flow still requires the user's
+retry with 1.0.2; fixture success is not a claim of server-authorized login.
+Google can independently reject embedded OAuth depending on the actual flow.
+
+---
+
 # Version 1.0.1 (2) — iOS 27 startup fix
 
 The previous version reproduced an immediate iOS 27 crash with
