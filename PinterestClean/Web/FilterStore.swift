@@ -31,6 +31,14 @@ import WebKit
         pattern: "Sponsored",
         pseudo: nil,
         hosts: NavigationPolicy.pinterestHosts
+    ), TextRule(
+        container: "[data-grid-item=\"true\"]",
+        // Current home-feed sponsored cards use related-pins-name instead of
+        // the older pinrep-footer wrapper.
+        label: "[data-test-id=\"related-pins-name\"]",
+        pattern: "Sponsored",
+        pseudo: nil,
+        hosts: NavigationPolicy.pinterestHosts
     )]
     static func withLocalProtection(_ input: FilterSelection) -> FilterSelection {
         var result = input
