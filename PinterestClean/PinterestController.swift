@@ -13,6 +13,7 @@ import WebKit
     private var chrome: PageChromeController!
     private var settingsAccess: ThreeFingerSettingsAccess?
     private var settingsAnchor = CGPoint.zero
+    private var didDumpLiveFeed = false
     private struct FilterDebugSnapshot: Decodable {
         let enabled: Bool
         let host: String
@@ -260,6 +261,34 @@ import WebKit
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         spinner.stopAnimating(); recovery.isHidden = true
+        if CommandLine.arguments.contains("-PinterestFeedDump"), !didDumpLiveFeed {
+            didDumpLiveFeed = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                self?.dumpLiveFeed()
+            }
+        }
+    }
+    private func dumpLiveFeed() {
+        let script = """
+        (() => {
+          const attrs = node => Object.fromEntries([...node.attributes].map(a => [a.name, a.value]));
+          const cards = [...document.querySelectorAll('[data-grid-item=\\\"true\\\"]')].slice(0, 80).map(card => ({
+            text: (card.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 500),
+            attrs: attrs(card),
+            hidden: getComputedStyle(card).display === 'none' || card.getAttribute('data-pinterest-clean-hidden') === 'true',
+            footerText: card.querySelector('[data-test-id=\\\"pinrep-footer\\\"]')?.textContent?.replace(/\\s+/g, ' ').trim().slice(0, 300) || null,
+            footerLinks: [...card.querySelectorAll('[data-test-id=\\\"pinrep-footer\\\"] a')].map(a => ({rel: a.getAttribute('rel'), href: a.getAttribute('href'), text: (a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200)}))
+          }));
+          return JSON.stringify({url: location.href, title: document.title, cardCount: cards.length, cards, debug: window.__pinterestCleanFilterDebug || null});
+        })()
+        """
+        webView.evaluateJavaScript(script, in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
+            guard let self, case .success(let value) = result, let json = value as? String, let data = json.data(using: .utf8) else { return }
+            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PinterestClean", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? data.write(to: directory.appendingPathComponent("live-feed.json"), options: .atomic)
+        }
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
