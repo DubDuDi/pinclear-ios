@@ -1,7 +1,7 @@
 # pintereset
 
 A standalone iPhone client with a native UIKit shell around Pinterest, isolated
-persistent web storage, conservative ad filtering, and Pinterest-only browsing.
+persistent web storage, generic ad filtering, and Pinterest-only browsing.
 Requires iOS 17 or later. No package installation or API credentials are needed
 to build the client. This is an independent project.
 
@@ -25,14 +25,19 @@ and account behavior. The app adds no address field or general browser tabs.
   transitions, including translucent header groups. Status text contrast follows
   the top colour; the system controls the home-indicator foreground. The notch,
   home indicator and system safe areas remain clear of interactive content.
-- Native back swipe, pull-to-refresh, loading and retry states, inline media,
+- Native back swipe, loading and retry states, inline media,
   platform file uploads, password autofill, and interactive keyboard dismissal.
+- Normal browser scrolling without edge bounce, including sign-in sheets.
+  Pull-to-refresh is disabled; use **Reload Pinterest** in the three-finger
+  settings menu to refresh.
 - Browser zoom is disabled: Pinterest uses a fixed 1x viewport, inputs retain
   minimum 16px sizing, and native pinch/page/focus scaling is locked. Provider
   pages keep their normal fitted width while further zoom remains disabled.
 - The floating settings control is hidden. A three-finger single tap anywhere
   in the Pinterest view opens native settings: filter on/off, online refresh,
-  reload and Back. Disabling filters does not disable navigation isolation.
+  ad-filter diagnostics, reload and Back. Diagnostics report only rule and
+  match counts for the current page; they never expose page text, cookies or
+  account data. Disabling filters does not disable navigation isolation.
 - HTTPS navigation checks reject deceptive suffixes, userinfo, nonstandard
   ports, unlisted hosts, custom schemes, nonrenderable downloads and external
   pin links. Response redirects are checked too. Link previews and web context
@@ -55,19 +60,25 @@ and atomic cache replacement. Failure keeps the last working protection.
 The parser retains each cosmetic rule's Pinterest host scope and applies
 exceptions only on their applicable hosts. It translates a bounded subset of
 promoted-label procedural rules, including CSS pseudo-content, into local DOM
-matching. A local exact-label rule also covers the observed Sponsored profile-footer
-cards and is merged even into an older saved cache. No downloaded JavaScript runs. Unsupported extended-filter syntax,
-scriptlets, excluded-host rules and API-response modifications are omitted.
+matching. Generic Pinterest sponsored-card structures are covered through
+`data-test-id="related-pins-name"`, `data-test-id="pinrep-footer"`, linked
+footer markers, accessibility markers, and promoted-card attributes. No
+advertiser name is used as a rule. No downloaded JavaScript runs. Unsupported
+extended-filter syntax, scriptlets, excluded-host rules and API-response
+modifications are omitted.
 Invalid CSS candidates are isolated during fallback validation. Network rules
 block five known third-party advertising domains only on Pinterest pages and
 are bypassed for the Pinterest login path. Provider sheets have no blockers or
 injected presentation scripts.
 
 Cosmetic rules rescan debounced DOM changes and restore virtualized cells when
-an ad is reused as an organic pin. Updates also reach the current document in
-an isolated script world without reloading it. Pinterest can change its markup;
-complete ad removal on every authenticated surface is not guaranteed. CSS hiding
-also cannot guarantee that Pinterest's masonry layout closes every empty slot.
+an ad is reused as an organic pin. The runtime also reflows Pinterest's
+positioned masonry columns after hidden sponsored cards and restores original
+positions when cards become organic again. The Pinterest app-install prompt
+(`Woohoo! You're ready to go.` / Open app / Continue in browser) is removed
+from the embedded page. Updates reach the current document in an isolated
+script world without reloading it. Pinterest can change its markup; complete
+ad removal on every future layout is not guaranteed.
 
 See `NOTICE.md` and `LICENSE` for filter attribution and GPL-3.0 distribution.
 
@@ -108,6 +119,45 @@ Primary references:
 - https://webkit.org/blog/10882/app-bound-domains/
 
 ## Validation
+
+### Embedded live-feed harness
+
+The app has a CLI-only harness that inspects the embedded `WKWebView`, not
+Chrome. It builds and installs the app, launches it with a debug dump flag,
+waits for a real non-login feed, and writes the app's actual DOM to:
+
+```sh
+scripts/capture-app-feed.sh build/live-feed.json
+```
+
+Outputs:
+
+- `build/live-feed.json`: URL, card count, card text/attributes, hidden state,
+  footer links, and filter diagnostics.
+- `build/live-feed.html`: the full `document.documentElement.outerHTML` captured
+  inside the embedded app.
+
+The harness never imports Chrome cookies. Pinterest must be logged in inside
+the app's isolated WebKit data store. If the app is still on `/login`, the
+harness fails instead of presenting a stale or guessed feed dump.
+
+The deterministic harness also covers the exact classes of cards observed in
+the live app: `related-pins-name` sponsored labels, linked sponsored footers,
+generic promoted markers, dynamic insertion, virtualized reuse, and masonry
+reflow.
+
+### Maintained-list and simulator harness
+
+```sh
+scripts/test-adblock.sh
+scripts/test-adblock.sh --live
+```
+
+This downloads the maintained filter source, records its SHA-256/size, runs
+the core parser checks, runs the real macOS WebKit fixture suite, builds and
+launches the simulator app, and optionally verifies that the public
+`adblock-tester.com` page is reachable. The live page probe is a reachability
+check; the embedded-app DOM dump above is the authoritative app-level check.
 
 Credential-free iOS callback regression (uses a separate fixture app/storage):
 
@@ -176,6 +226,8 @@ verification. No real account credentials are part of this repository.
 `AppDelegate.swift` and `SceneDelegate.swift`: process/scene lifecycle and scene-owned window.
 `PinterestController.swift`: native root, navigation delegates, settings and recovery.
 `Resources/native.js`: isolated viewport, control sizing and cosmetic DOM matching.
+`scripts/capture-app-feed.sh`: builds the app and dumps the embedded live DOM.
+`scripts/test-adblock.sh`: maintained-list, WebKit, build and simulator harness.
 
 The project file can be regenerated with `scripts/generate-project.py`.
 The app uses the user-supplied Pinterest bitmap icon stored in the asset catalog.
