@@ -11,6 +11,11 @@ import WebKit
     private let spinner = UIActivityIndicatorView(style: .large)
     private let loadingOverlay = UIView()
     private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
+    private lazy var splashAnimationSpec: LaunchAnimationSpec? = {
+        guard let url = Bundle.main.url(forResource: "launch_screen_animation", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? LaunchAnimationSpec(data: data)
+    }()
     private let loadingLabel = UILabel()
     private let loadingRetry = UIButton(type: .system)
     private let navigationProgress = UIProgressView(progressViewStyle: .bar)
@@ -167,8 +172,8 @@ import WebKit
             stack.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
             splashMark.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
             splashMark.centerYAnchor.constraint(equalTo: loadingOverlay.centerYAnchor),
-            splashMark.widthAnchor.constraint(equalToConstant: 64),
-            splashMark.heightAnchor.constraint(equalToConstant: 64),
+            splashMark.widthAnchor.constraint(equalToConstant: splashAnimationSpec?.markWidth ?? 103),
+            splashMark.heightAnchor.constraint(equalToConstant: splashAnimationSpec?.markHeight ?? 102),
             stack.topAnchor.constraint(equalTo: splashMark.bottomAnchor, constant: 24),
             stack.widthAnchor.constraint(lessThanOrEqualTo: loadingOverlay.widthAnchor, constant: -64),
             navigationProgress.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -183,6 +188,22 @@ import WebKit
                 self.navigationProgress.setProgress(progress, animated: !UIAccessibility.isReduceMotionEnabled)
             }
         }
+        startSplashAnimation()
+    }
+    private func startSplashAnimation() {
+        splashMark.layer.removeAnimation(forKey: "pinterest.launch.scale")
+        splashMark.layer.transform = CATransform3DIdentity
+        guard !UIAccessibility.isReduceMotionEnabled, let spec = splashAnimationSpec else { return }
+        let animation = CAKeyframeAnimation(keyPath: "transform.scale")
+        animation.values = spec.scaleValues + [spec.scaleValues.last ?? 1]
+        animation.keyTimes = (spec.scaleKeyTimes + [1]).map(NSNumber.init(value:))
+        animation.duration = spec.duration
+        animation.repeatCount = .infinity
+        animation.calculationMode = .linear
+        animation.timingFunctions = spec.timingCurves.map {
+            CAMediaTimingFunction(controlPoints: $0.x1, $0.y1, $0.x2, $0.y2)
+        } + [CAMediaTimingFunction(name: .linear)]
+        splashMark.layer.add(animation, forKey: "pinterest.launch.scale")
     }
     private func beginPageLoading(message: String = "Opening Pinterest…") {
         loadGeneration += 1
@@ -199,6 +220,7 @@ import WebKit
         } else {
             navigationProgress.isHidden = true
             spinner.stopAnimating()
+            startSplashAnimation()
         }
         slowLoadTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 12_000_000_000)
@@ -212,6 +234,8 @@ import WebKit
     private func finishPageLoading() {
         slowLoadTask?.cancel()
         spinner.stopAnimating()
+        splashMark.layer.removeAnimation(forKey: "pinterest.launch.scale")
+        splashMark.layer.transform = CATransform3DIdentity
         loadingLabel.isHidden = true
         loadingOverlay.isHidden = true
         navigationProgress.setProgress(1, animated: !UIAccessibility.isReduceMotionEnabled)

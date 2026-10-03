@@ -20,6 +20,15 @@ import WebKit
         <div data-grid-item="true" id="marker-sponsored"><div data-test-id="pin"><span data-testid="promoted-content">Merchant creative</span></div></div>
         <div data-grid-item="true" id="live-shape"><div data-test-id="pin"><div data-test-id="pinrep-footer"><a href="https://merchant.example/" rel=""><div><div><div>Merchant</div><div>Sponsored</div></div></div></a></div></div></div>
         <div data-grid-item="true" id="related-sponsored"><div data-test-id="pin"><div data-test-id="related-pins-name"><div>Merchant</div><div>Sponsored</div></div></div></div>
+        <div data-grid-item="true" id="temu-domain-ad"><a href="https://www.temu.com/sa/product">Temu placement</a></div>
+        <div data-grid-item="true" id="temu-parameter-ad"><a href="https://merchant.example/item?_x_ads_channel=pinterest&amp;_x_vst_scene=adg&amp;adg_ctx=fixture">Shopping placement</a></div>
+        <div data-grid-item="true" id="daellia-ad"><a href="https://daellia.com/products/fixture">Daellia placement</a></div>
+        <div data-grid-item="true" id="taazur-ad"><a href="https://taazur-aldarb.sa/fixture">Taazur placement</a></div>
+        <div data-grid-item="true" id="arabianoud-ad"><a href="https://sa.arabianoud.com/en/fixture">Arabian Oud placement</a></div>
+        <div data-grid-item="true" id="tanatel-ad"><a href="https://tanatel.com.sa/fixture">Tanatel placement</a></div>
+        <div data-grid-item="true" id="archifolio-ad"><a href="https://archifol.io/fixture">Archifolio placement</a></div>
+        <div data-grid-item="true" id="doubleclick-ad"><a href="https://ad.doubleclick.net/ddm/trackclk/fixture">Tracked placement</a></div>
+        <div data-grid-item="true" id="ordinary-external"><a href="https://example.org/article">Ordinary external pin</a></div>
         <div data-grid-item="true" id="cosmetic-ad-cell"><div id="cosmetic-only-label">Paid placement</div></div>
         <div role="list" id="masonry-list" style="height:2000px;position:relative">
         <div data-grid-item="true" role="listitem" id="masonry-ad" aria-label="Sponsored" style="position:absolute;transform:translateX(0px) translateY(100px);height:40px"><div data-test-id="pin"></div></div>
@@ -156,6 +165,15 @@ import WebKit
                     ("getComputedStyle(document.querySelector('#marker-sponsored')).display === 'none'", "generic promoted marker card hidden"),
                     ("getComputedStyle(document.querySelector('#live-shape')).display === 'none'", "live sponsored footer shape hidden"),
                     ("getComputedStyle(document.querySelector('#related-sponsored')).display === 'none'", "related sponsored label hidden"),
+                    ("getComputedStyle(document.querySelector('#temu-domain-ad')).display === 'none'", "captured Temu destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#temu-parameter-ad')).display === 'none'", "captured Temu campaign-parameter card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#daellia-ad')).display === 'none'", "captured Daellia destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#taazur-ad')).display === 'none'", "captured Taazur destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#arabianoud-ad')).display === 'none'", "captured Arabian Oud destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#tanatel-ad')).display === 'none'", "captured Tanatel destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#archifolio-ad')).display === 'none'", "captured Archifolio destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#doubleclick-ad')).display === 'none'", "captured DoubleClick destination card hidden before paint"),
+                    ("getComputedStyle(document.querySelector('#ordinary-external')).display !== 'none'", "ordinary external destination card retained"),
                     ("getComputedStyle(document.querySelector('#cosmetic-ad-cell')).display === 'none'", "inner cosmetic ad match removes the whole grid cell"),
                     ("document.querySelector('#masonry-after').style.transform.includes('translateY(0px)')", "masonry removes leading and reserved ad slots"),
                     ("getComputedStyle(document.querySelector('#masonry-after')).transitionProperty === 'none' && getComputedStyle(document.querySelector('#masonry-after')).animationName === 'none'", "masonry wrapper corrections cannot animate"),

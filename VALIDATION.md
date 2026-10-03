@@ -339,3 +339,35 @@ The unsigned arm64 Release IPA is version 1.0.4 build 11. ZIP integrity,
 source-matching `native.js`, launch storyboard inclusion, and absence of signing,
 provisioning, and macOS metadata were verified. SHA-256:
 `2ba3ada565450c4b192c6540df1e39a6cddcc55269bc55da07c8e5bb4ff214ae`.
+
+# Version 1.0.4 (12) — mapped advertisers and supplied splash
+
+Captured sponsored-card destinations are now hard-targeted before paint:
+`www.temu.com`, `daellia.com`, `taazur-aldarb.sa`, `sa.arabianoud.com`,
+`tanatel.com.sa`, `archifol.io`, and `ad.doubleclick.net/ddm/trackclk`.
+Temu campaign parameters `_x_ads_channel=pinterest`, `_x_vst_scene=adg`, and
+`adg_ctx` are also permanent high-confidence signatures. Ordinary external
+links remain visible in the regression fixture.
+
+The advertiser fixture failed all eight mapped-card assertions before these
+rules and passes afterward. The full real-WebKit suite passes 89/89. In a fresh
+logged-in feed, 23 cosmetic and 5 text rules hid three sponsored cards; two
+were independently matched by the mapped Arabian Oud and Taazur destination
+rules, while the generic Sponsored structure caught the third Etsy card.
+`gridGapCount` remained zero and presentation readiness remained true. The
+post-change visibility traversal reported zero blank, stuck, unrendered, or
+wrongly hidden organic images.
+
+The supplied Pinterest 14.38 `launch_screen_animation.json` is bundled exactly.
+A strict parser reads its 375×812 canvas, 103×102 mark, 24 fps / 25-frame
+timeline, and 100%→60%→100% scale keyframes. The app-owned splash renders those
+keyframes natively with their cubic timing curves and repeats until Pinterest
+is ready; Reduce Motion retains the static final mark. The system launch screen
+uses the same 103×102 first-frame artwork. Core validation passes 116/116 and a
+simulator recording confirms the continuous pulse across launch handoff.
+
+The unsigned arm64 Release IPA is version 1.0.4 build 12. ZIP integrity,
+source-matching `native.js`, the exact 3,648-byte supplied animation JSON,
+compiled launch storyboard, display name `Pinterest`, and absence of signing or
+provisioning files were verified. SHA-256:
+`bbbe12dc07e952048c84baed6905f99b6f9bd4fe7d2fb8d34ab2acd65c5293bd`.

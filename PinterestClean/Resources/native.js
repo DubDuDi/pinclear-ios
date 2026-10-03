@@ -135,7 +135,18 @@
   // Native binds this document only after didCommit. Replaying the current
   // palette then also covers a readiness message emitted before that binding.
   window.__pinterestCleanReportChrome = () => { lastPalette = ''; reportChrome(); };
+  const advertiserHosts = new Set(['temu.com', 'www.temu.com', 'daellia.com', 'taazur-aldarb.sa', 'sa.arabianoud.com', 'tanatel.com.sa', 'archifol.io']);
   function hasGenericAdMarker(card) {
+    for (const link of card.querySelectorAll('a[href]')) {
+      try {
+        const target = new URL(link.href, location.href);
+        if (advertiserHosts.has(target.hostname.toLowerCase())) return true;
+        if (target.hostname.toLowerCase() === 'ad.doubleclick.net' && target.pathname.startsWith('/ddm/trackclk/')) return true;
+        if (target.searchParams.get('_x_ads_channel') === 'pinterest'
+          || target.searchParams.get('_x_vst_scene') === 'adg'
+          || target.searchParams.has('adg_ctx')) return true;
+      } catch (_) {}
+    }
     const footer = card.querySelector('[data-test-id="pinrep-footer"]');
     if (footer && /Sponsored/i.test(footer.textContent || '') && footer.querySelector('a[href]')) return true;
     const ownValues = [card.getAttribute('aria-label'), card.getAttribute('data-test-id'), card.getAttribute('data-testid'), card.getAttribute('data-ad'), card.getAttribute('data-promoted'), card.getAttribute('class')].filter(Boolean).join(' ').toLowerCase();

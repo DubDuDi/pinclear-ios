@@ -14,7 +14,18 @@ import CryptoKit
         "[data-grid-item=\"true\"]:has([aria-label=\"Promoted\"])",
         "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-label\"])",
         "[data-grid-item=\"true\"]:has([data-test-id=\"promoted-pin\"])",
-        "[data-grid-item=\"true\"]:has([data-test-id=\"pinrep-footer\"] a[rel=\"\"])"
+        "[data-grid-item=\"true\"]:has([data-test-id=\"pinrep-footer\"] a[rel=\"\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://www.temu.com/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://temu.com/\"])",
+        "[data-grid-item=\"true\"]:has(a[href*=\"_x_ads_channel=pinterest\"])",
+        "[data-grid-item=\"true\"]:has(a[href*=\"_x_vst_scene=adg\"])",
+        "[data-grid-item=\"true\"]:has(a[href*=\"adg_ctx=\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://daellia.com/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://taazur-aldarb.sa/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://sa.arabianoud.com/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://tanatel.com.sa/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://archifol.io/\"])",
+        "[data-grid-item=\"true\"]:has(a[href^=\"https://ad.doubleclick.net/ddm/trackclk/\"])"
     ]
     static let localTextRules = [TextRule(
         container: "[data-grid-item=\"true\"]",

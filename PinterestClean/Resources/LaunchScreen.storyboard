@@ -16,10 +16,10 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
                             <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="PinterestMark" translatesAutoresizingMaskIntoConstraints="NO" id="launch-logo">
-                                <rect key="frame" x="164.5" y="406.5" width="64" height="64"/>
+                                <rect key="frame" x="145" y="387.5" width="103" height="102"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="64" id="logo-width"/>
-                                    <constraint firstAttribute="height" constant="64" id="logo-height"/>
+                                    <constraint firstAttribute="width" constant="103" id="logo-width"/>
+                                    <constraint firstAttribute="height" constant="102" id="logo-height"/>
                                 </constraints>
                             </imageView>
                         </subviews>

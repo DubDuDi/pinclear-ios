@@ -31,6 +31,10 @@ and account behavior. The app adds no address field or general browser tabs.
   the same splash until the new committed document has finished and its own
   images, filtering, and masonry presentation are ready. In-page transitions
   keep the current Pinterest surface.
+- The app-owned splash uses the supplied Pinterest 14.38 Lottie data: a
+  103×102-point red/white mark pulsing from 100% to 60% and back over its
+  original 25-frame, 24 fps timeline. Reduce Motion keeps the final static
+  mark. The system launch storyboard uses the matching static first frame.
 - Native transitions opt into the display's supported refresh rate, up to
   120 Hz on ProMotion devices, and respect Reduce Motion. WebKit and iOS still
   control webpage rendering and actual refresh rate; the app does not force
@@ -100,9 +104,15 @@ promoted-label procedural rules, including CSS pseudo-content, into local DOM
 matching. Generic Pinterest sponsored-card structures are covered through
 `data-test-id="related-pins-name"`, `data-test-id="pinrep-footer"`, linked
 footer markers, accessibility markers, and promoted-card attributes. No
-advertiser name is used as a rule. No downloaded JavaScript runs. Unsupported
+downloaded JavaScript runs. Unsupported
 extended-filter syntax, scriptlets, excluded-host rules and API-response
 modifications are omitted.
+
+Permanent high-confidence prepaint rules also cover captured campaign links
+for Temu, Daellia, Taazur, Arabian Oud, Tanatel, Archifolio, and DoubleClick
+click tracking. Temu's stable Pinterest campaign parameters are covered as
+well. These intentionally advertiser-specific rules hide the whole grid cell;
+the generic structural and localized-label rules remain the fallback.
 Invalid CSS candidates are isolated during fallback validation. Network rules
 block five known third-party advertising domains only on Pinterest pages and
 are bypassed for the Pinterest login path. Provider sheets have no blockers or
@@ -288,12 +298,14 @@ verification. No real account credentials are part of this repository.
 `Web/OAuthController.swift`: bounded sign-in popup stack and provider navigation.
 `Web/AuthResume.swift`: safe opener preservation and explicit first-party return.
 `Core/AuthReturnTracker.swift`: navigation/view-scoped completion across redirects and attempts.
+`Core/LaunchAnimationSpec.swift`: strict parser for the supplied Pinterest splash timeline and scale keyframes.
 `Web/PinterestWebView.swift`: native fitted-scale zoom lock for all web views.
 `Web/PageChromeController.swift` and `Core/ChromePalette.swift`: trusted page colours and native safe areas.
 `Web/ThreeFingerSettingsAccess.swift`: hidden settings gesture.
 `AppDelegate.swift` and `SceneDelegate.swift`: process/scene lifecycle and scene-owned window.
 `PinterestController.swift`: native root, navigation delegates, settings and recovery.
 `Resources/native.js`: isolated viewport, control sizing and cosmetic DOM matching.
+`Resources/launch_screen_animation.json`: supplied Pinterest 14.38 launch animation data.
 `scripts/capture-app-feed.sh`: builds the app and dumps the embedded live DOM.
 `scripts/test-adblock.sh`: maintained-list, WebKit, build and simulator harness.
 
