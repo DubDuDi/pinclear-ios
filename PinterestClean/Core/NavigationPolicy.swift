@@ -16,6 +16,16 @@ enum NavigationPolicy {
         guard let host = secureHost(url) else { return false }
         return pinterestHosts.contains(host)
     }
+    static func isImageDownloadURL(_ url: URL) -> Bool {
+        if secureHost(url) == "i.pinimg.com" { return true }
+        if url.scheme == "blob", let origin = URL(string: String(url.absoluteString.dropFirst(5))) {
+            return isPinterest(origin)
+        }
+        return false
+    }
+    static func isImageDownloadResponse(_ url: URL, mimeType: String?) -> Bool {
+        isImageDownloadURL(url) && ["image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif"].contains(mimeType?.lowercased() ?? "")
+    }
     static func providerEntry(_ url: URL) -> AuthProvider? {
         guard let host = secureHost(url) else { return nil }
         let path = url.path.lowercased()
@@ -60,7 +70,7 @@ enum NavigationPolicy {
         guard !(components.queryItems ?? []).contains(where: { authParameters.contains($0.name.lowercased()) }),
               components.fragment == nil || components.fragment?.isEmpty == true else { return false }
         let path = url.path.lowercased()
-        return path == "/" || path.hasPrefix("/homefeed/") || path.hasPrefix("/pin/") || path.hasPrefix("/search/")
+        return path == "/" || path == "/search" || path.hasPrefix("/homefeed/") || path.hasPrefix("/pin/") || path.hasPrefix("/search/")
     }
     static func isProviderPage(_ url: URL, provider: AuthProvider) -> Bool {
         guard let host = secureHost(url) else { return false }

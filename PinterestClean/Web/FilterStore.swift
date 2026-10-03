@@ -1,9 +1,11 @@
 import Foundation
 import WebKit
+import CryptoKit
 
 @MainActor final class FilterStore {
     static let source = URL(string: "https://filters.adtidy.org/extension/ublock/filters/2.txt")!
     static let baseline = [
+        "[data-test-id=\"search-story-suggestions-container\"]:has([data-test-id=\"carousel-bubble-wrapper-slp_immersive_header\"])",
         "[data-test-id=\"promoted-pin\"]",
         "[data-test-id=\"promotedPin\"]",
         "[data-test-id=\"ad-pin\"]",
@@ -55,6 +57,10 @@ import WebKit
     private let cacheURL: URL
     private let session: URLSession
     var onChange: (() -> Void)?
+    private lazy var nativeSource: String = {
+        guard let url = Bundle.main.url(forResource: "native", withExtension: "js") else { return "" }
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }()
 
     init(cacheDirectory: URL? = nil) {
         let directory = cacheDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PinterestClean", isDirectory: true)
@@ -65,6 +71,17 @@ import WebKit
         config.timeoutIntervalForResource = 45
         config.httpMaximumConnectionsPerHost = 1
         session = URLSession(configuration: config, delegate: FilterDownloadGuard(), delegateQueue: nil)
+        // Cosmetic protection is available immediately, before asynchronous
+        // WebKit compilation, so the first page request need not wait for it.
+        if let seedURL = Bundle.main.url(forResource: "seed-filters", withExtension: "json"),
+           let data = try? Data(contentsOf: seedURL),
+           let seed = try? JSONDecoder().decode(FilterSelection.self, from: data) {
+            selection = Self.withLocalProtection(seed)
+        }
+        if let data = try? Data(contentsOf: cacheURL),
+           let cache = try? JSONDecoder().decode(Cache.self, from: data) {
+            selection = Self.withLocalProtection(cache.selection)
+        }
     }
     struct Cache: Codable { let selection: FilterSelection; let updated: Date }
     func prepare() async {
@@ -120,13 +137,18 @@ import WebKit
                   response.url?.scheme == "https", response.url?.host == Self.source.host else { throw FilterError.invalidResponse }
             let size = (try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.intValue ?? Int.max
             guard size <= 10_000_000, size > 100 else { throw FilterError.invalidResponse }
-            let source = try String(contentsOf: temporary, encoding: .utf8)
-            var candidate = FilterParser.parse(source)
-            let typed = FilterParser.parse(sourceID: "adguard-base", sourceText: source)
-            let parsedNetworkRules = typed.rules.compactMap { rule -> NetworkRule? in
-                guard !rule.isException, case .network(let value) = rule.payload else { return nil }
-                return value
-            }.prefix(300).map { $0 }
+            let parsed = try await Task.detached(priority: .utility) {
+                let source = try String(contentsOf: temporary, encoding: .utf8)
+                let candidate = FilterParser.parse(source)
+                let typed = FilterParser.parse(sourceID: "adguard-base", sourceText: source)
+                let network = typed.rules.compactMap { rule -> NetworkRule? in
+                    guard !rule.isException, case .network(let value) = rule.payload else { return nil }
+                    return value
+                }.prefix(300).map { $0 }
+                return (candidate, network)
+            }.value
+            var candidate = parsed.0
+            let parsedNetworkRules = parsed.1
             guard !candidate.selectors.isEmpty || !candidate.textRules.isEmpty else { throw FilterError.noRules }
             candidate = Self.withLocalProtection(candidate)
             // Validation precedes cache replacement and live activation.
@@ -145,8 +167,15 @@ import WebKit
         }
     }
     func compile(_ candidate: FilterSelection, networkRules: [NetworkRule] = []) async throws -> WKContentRuleList {
-        try await withCheckedThrowingContinuation { continuation in
-            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "PinterestClean", encodedContentRuleList: Self.rulesJSON(candidate, networkRules: networkRules)) { list, error in
+        let json = Self.rulesJSON(candidate, networkRules: networkRules)
+        let digest = SHA256.hash(data: Data(json.utf8)).map { String(format: "%02x", $0) }.joined()
+        let identifier = "PinterestClean-" + digest
+        let cached: WKContentRuleList? = await withCheckedContinuation { continuation in
+            WKContentRuleListStore.default().lookUpContentRuleList(forIdentifier: identifier) { list, _ in continuation.resume(returning: list) }
+        }
+        if let cached { return cached }
+        return try await withCheckedThrowingContinuation { continuation in
+            WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { list, error in
                 if let list { continuation.resume(returning: list) }
                 else { continuation.resume(throwing: error ?? FilterError.invalidResponse) }
             }
@@ -174,12 +203,11 @@ import WebKit
         rules.append(["trigger": ["url-filter": "^https://", "if-top-url": NavigationPolicy.roots.flatMap { root in ["^https://" + root.replacingOccurrences(of: ".", with: "\\.") + "/login", "^https://www\\." + root.replacingOccurrences(of: ".", with: "\\.") + "/login"] }], "action": ["type": "ignore-previous-rules"]])
         return String(data: try! JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]), encoding: .utf8)!
     }
-    func userScript(enabled: Bool) -> WKUserScript {
-        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "chromeHandler": "pageChrome", "filteringEnabled": enabled, "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
+    func userScript(enabled: Bool, nativeGeneration: Int = 0) -> WKUserScript {
+        let config: [String: Any] = ["hosts": NavigationPolicy.pinterestHosts, "chromeHandler": "pageChrome", "continueHandler": "continueInBrowser", "nativeGeneration": nativeGeneration, "filteringEnabled": enabled, "cosmeticRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.cosmeticRules))) ?? [] : [], "textRules": enabled ? (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(selection.textRules))) ?? [] : []]
         let data = try! JSONSerialization.data(withJSONObject: config, options: [.sortedKeys])
         let prefix = "window.__pinterestCleanConfig = " + String(data: data, encoding: .utf8)! + ";\n"
-        let source = (try? String(contentsOf: Bundle.main.url(forResource: "native", withExtension: "js")!, encoding: .utf8)) ?? ""
-        return WKUserScript(source: prefix + source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "PinterestCleanPresentation"))
+        return WKUserScript(source: prefix + nativeSource, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "PinterestCleanPresentation"))
     }
     enum FilterError: Error { case invalidResponse, noRules }
 }

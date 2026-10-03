@@ -6,10 +6,16 @@
   if (!config || !config.hosts.includes(host)) return;
   if (window.__pinterestCleanInstalled) { window.__pinterestCleanUpdate(config); return; }
   window.__pinterestCleanInstalled = true;
-  const buildRules = () => config.textRules.filter(rule => rule.hosts.includes(host)).map(rule => {
+  // This identity belongs to this document's isolated world and is immutable
+  // across live configuration updates, including updates of its generation.
+  const documentID = typeof crypto.randomUUID === 'function' ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16)).join('-');
+  window.__pinterestCleanDocumentID = documentID;
+  const buildRules = () => (config.textRules || []).filter(rule => rule.hosts.includes(host)).map(rule => {
     try { return { ...rule, regex: new RegExp(rule.pattern, 'iu') }; } catch (_) { return null; }
   }).filter(Boolean);
   let rules = buildRules();
+  let cosmetics = (config.cosmeticRules || []).filter(rule => rule.hosts.includes(host));
   const style = document.createElement('style');
   style.id = 'pinterest-clean-presentation';
   style.textContent = `
@@ -19,18 +25,39 @@
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select,
     [contenteditable="true"] { font-size: max(16px, 1em) !important; }
     [data-pinterest-clean-hidden="true"] { display: none !important; }
+    [data-pinterest-clean-masonry="true"] { transition: none !important; animation: none !important; }
+    [role="dialog"]:has([data-test-id="appUpsell-iframe"]),
+    [data-test-id="appUpsell-iframe"] { display: none !important; }
   `;
   const pixel = document.createElement('canvas');
   pixel.width = pixel.height = 1;
   const context = pixel.getContext('2d', { willReadFrequently: true });
+  const colourCache = new Map();
   let lastPalette = '';
+  let contentReady = false;
+  let readinessRoute = location.href;
+  let readinessFrame = 0;
+  let readinessSignature = '';
+  let readinessStableFrames = 0;
+  let gridGapCount = 0;
   function rgba(value) {
+    if (colourCache.has(value)) return colourCache.get(value);
+    const rgb = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+    if (rgb) {
+      const colour = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+      if (colourCache.size > 256) colourCache.clear();
+      colourCache.set(value, colour);
+      return colour;
+    }
     context.clearRect(0, 0, 1, 1);
     context.globalAlpha = 1;
     context.fillStyle = value;
     context.fillRect(0, 0, 1, 1);
     const bytes = context.getImageData(0, 0, 1, 1).data;
-    return [bytes[0], bytes[1], bytes[2], bytes[3] / 255];
+    const colour = [bytes[0], bytes[1], bytes[2], bytes[3] / 255];
+    if (colourCache.size > 256) colourCache.clear();
+    colourCache.set(value, colour);
+    return colour;
   }
   function over(front, back) {
     const alpha = front[3] + back[3] * (1 - front[3]);
@@ -64,9 +91,36 @@
     const winner = keys.find(key => keys.filter(other => other === key).length > 1);
     return winner ? colours[keys.indexOf(winner)] : colours[1];
   }
+  function pageColour() {
+    // Page paint and system-bar edge paint are separate: a pin/image at an
+    // edge must never become the remembered background behind the WebView.
+    const canvas = rgba('Canvas');
+    if (!document.documentElement) return canvas.slice(0, 3).map(value => Math.round(value));
+    const rootStyle = getComputedStyle(document.documentElement);
+    let colour = rgba(rootStyle.backgroundColor).slice();
+    if (document.body) {
+      const bodyStyle = getComputedStyle(document.body);
+      const foreground = rgba(bodyStyle.backgroundColor).slice();
+      foreground[3] *= Number(bodyStyle.opacity);
+      colour = over(foreground, colour);
+    }
+    // Root opacity composites the entire html/body group, not just html's
+    // own background paint.
+    colour[3] *= Number(rootStyle.opacity);
+    colour = over(colour, canvas);
+    return colour.slice(0, 3).map(value => Math.round(value));
+  }
+  function checkReadinessRoute() {
+    if (readinessRoute === location.href) return;
+    readinessRoute = location.href;
+    contentReady = false;
+    readinessSignature = '';
+    readinessStableFrames = 0;
+  }
   function reportChrome() {
     if (!context || !config.chromeHandler || innerWidth < 1 || innerHeight < 1) return;
-    const palette = { top: edgeColour(0.5), bottom: edgeColour(innerHeight - 0.5) };
+    checkReadinessRoute();
+    const palette = { top: edgeColour(0.5), bottom: edgeColour(innerHeight - 0.5), page: pageColour(), ready: contentReady, url: location.href, generation: Number(config.nativeGeneration || 0), documentID };
     const encoded = JSON.stringify(palette);
     if (encoded === lastPalette) return;
     const handler = window.webkit?.messageHandlers?.[config.chromeHandler];
@@ -76,8 +130,11 @@
   function scheduleChrome() {
     if (chromeQueued) return;
     chromeQueued = true;
-    setTimeout(() => { chromeQueued = false; reportChrome(); }, 50);
+    setTimeout(() => requestAnimationFrame(() => { chromeQueued = false; reportChrome(); }), 80);
   }
+  // Native binds this document only after didCommit. Replaying the current
+  // palette then also covers a readiness message emitted before that binding.
+  window.__pinterestCleanReportChrome = () => { lastPalette = ''; reportChrome(); };
   function hasGenericAdMarker(card) {
     const footer = card.querySelector('[data-test-id="pinrep-footer"]');
     if (footer && /Sponsored/i.test(footer.textContent || '') && footer.querySelector('a[href]')) return true;
@@ -90,80 +147,416 @@
     }
     return false;
   }
-  function genericAdMarkerValues(card) {
-    const values = [];
-    const nodes = card.querySelectorAll('[aria-label], [data-test-id], [data-testid], [data-ad], [data-promoted], [class]');
-    for (const node of nodes) {
-      const value = [node.getAttribute('aria-label'), node.getAttribute('data-test-id'), node.getAttribute('data-testid'), node.getAttribute('data-ad'), node.getAttribute('data-promoted'), node.getAttribute('class')].filter(Boolean).join(' ');
-      if (value) values.push(value);
-      if (values.length >= 12) break;
-    }
-    return values;
-  }
-  function hideNativeAppPrompt() {
-    const open = document.querySelector('[data-test-id="app-install-button"]');
-    const skip = document.querySelector('[data-test-id="skip-app-install-button"]');
-    if (!open || !skip) return false;
-    let node = open;
-    while (node && node !== document.body) {
-      if (node.contains(skip) && /ready to go/i.test(node.textContent || '')) {
-        node.setAttribute('data-pinterest-clean-hidden', 'true');
-        node.style.setProperty('display', 'none', 'important');
+  function continueInBrowser() {
+    for (const skip of document.querySelectorAll('[data-test-id="skip-app-install-button"]')) {
+      let sheet = skip;
+      for (let depth = 0; sheet && depth < 10; depth++, sheet = sheet.parentElement) {
+        const hasOpenApp = sheet.querySelector('[data-test-id="app-install-button"]');
+        const isWoohooSheet = /woohoo!\s*you\s*[’']re\s*ready\s*to\s*go\.?/i.test(sheet.textContent || '');
+        if (!hasOpenApp || !isWoohooSheet) continue;
+        const control = skip.querySelector('button, [role="button"], a') || skip;
+        if (control.dataset.pinterestCleanAutoContinued === 'true') return false;
+        control.dataset.pinterestCleanAutoContinued = 'true';
+        window.webkit?.messageHandlers?.[config.continueHandler]?.postMessage('continueInBrowser');
         return true;
-      }
-      node = node.parentElement;
-    }
-    for (const heading of document.querySelectorAll('h1, h2, h3')) {
-      if (!/ready to go/i.test(heading.textContent || '')) continue;
-      node = heading;
-      for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
-        if (node.querySelector('[data-test-id="app-install-button"]') && node.querySelector('[data-test-id="skip-app-install-button"]')) {
-          node.setAttribute('data-pinterest-clean-hidden', 'true');
-          node.style.setProperty('display', 'none', 'important');
-          return true;
-        }
       }
     }
     return false;
   }
-  function masonryPosition(card) {
-    const transform = card.style.transform || getComputedStyle(card).transform || '';
-    const match = transform.match(/translateX\(\s*([-+]?\d*\.?\d+)px\s*\)\s*translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/);
-    if (!match) return null;
-    return { x: Number(match[1]), y: Number(match[2]), transform };
+  const appConversionAttempts = new WeakMap();
+  function blockAppConversions() {
+    const roots = new Set();
+    document.querySelectorAll('[data-test-id="appUpsell-iframe"]').forEach(upsell => {
+      // The live app-conversion dialog owns both its sheet and backdrop.
+      // mobile-signup-mask is shared with login, so never select it globally.
+      const root = upsell.closest('[role="dialog"]') || upsell;
+      roots.add(root);
+      const dismiss = upsell.querySelector('[data-test-id="appUpsell-continue"] button');
+      if (!dismiss || dismiss.disabled) return;
+      const attempt = appConversionAttempts.get(dismiss) || { count: 0, next: 0 };
+      const now = Date.now();
+      if (attempt.count >= 6 || now < attempt.next) return;
+      attempt.count++;
+      attempt.next = now + 500;
+      appConversionAttempts.set(dismiss, attempt);
+      // Retry a bounded number of times because markup can arrive before
+      // React attaches its close handler. Closing releases Pinterest's modal
+      // scroll lock without changing unrelated page or login containers.
+      dismiss.click();
+      if (attempt.count < 6) setTimeout(schedule, 500);
+    });
+    return roots;
+  }
+  const masonryState = new WeakMap();
+  const masonryGutters = new WeakMap();
+  const searchHeaderState = new WeakMap();
+  function stabilizeSearchHeader() {
+    for (const tab of document.querySelectorAll('[data-test-id="default-tab"]')) {
+      const hero = tab.querySelector('[data-test-id="carousel-bubble-wrapper-slp_immersive_header"]');
+      const heroContainer = hero?.closest('[data-test-id="search-story-suggestions-container"]') || hero;
+      const active = config.filteringEnabled === true && heroContainer && getComputedStyle(heroContainer).display === 'none';
+      let state = searchHeaderState.get(tab);
+      if (!active) {
+        if (state && tab.style.paddingTop === state.applied) tab.style.paddingTop = state.original;
+        searchHeaderState.delete(tab);
+        continue;
+      }
+      const root = tab.closest('[data-layout-shift-boundary-id="PageContainer"]');
+      const header = root?.querySelector('[data-test-id="header"]') || tab.querySelector('[data-test-id="header"]');
+      if (!header || !tab.getClientRects().length) continue;
+      if (!state || tab.style.paddingTop !== state.applied) {
+        state = { original: tab.style.paddingTop, applied: tab.style.paddingTop };
+        searchHeaderState.set(tab, state);
+      }
+      const overlap = header.getBoundingClientRect().bottom - tab.getBoundingClientRect().top;
+      const desired = overlap > 0 ? `${Math.ceil(Math.max(parseFloat(state.original) || 0, overlap + 8))}px` : state.original;
+      if (tab.style.paddingTop !== desired) tab.style.paddingTop = desired;
+      state.applied = tab.style.paddingTop;
+    }
+  }
+  const masonryObserved = new Set();
+  let layoutPending = false;
+  let masonryTopFrame = 0;
+  const masonryResize = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+    if (document.hidden) { schedule(); return; }
+    applyGridLayout(entries.map(entry => entry.target));
+    schedule();
+  }) : null;
+  function gridScrollOwner(element) {
+    let owner = element;
+    while (owner && !(owner.scrollHeight > owner.clientHeight && /auto|scroll/.test(getComputedStyle(owner).overflowY))) owner = owner.parentElement;
+    return owner || document.scrollingElement;
+  }
+  function masonryPosition(transform) {
+    try {
+      const matrix = new DOMMatrixReadOnly(transform);
+      if (!matrix.is2D || !Number.isFinite(matrix.m41) || !Number.isFinite(matrix.m42)) return null;
+      return { x: matrix.m41, y: matrix.m42 };
+    } catch (_) { return null; }
+  }
+  function translatedMasonry(original, y) {
+    if (/translateY\(\s*[-+]?\d*\.?\d+px\s*\)/.test(original)) {
+      return original.replace(/translateY\(\s*[-+]?\d*\.?\d+px\s*\)/, `translateY(${y}px)`);
+    }
+    const matrix = new DOMMatrix(original);
+    matrix.m42 = y;
+    return matrix.toString();
+  }
+  let visibilityRefreshFrame = 0;
+  let dispatchingVisibilityRefresh = false;
+  function scheduleVisibilityRefresh() {
+    if (visibilityRefreshFrame || document.hidden) return;
+    visibilityRefreshFrame = requestAnimationFrame(() => {
+      visibilityRefreshFrame = 0;
+      // Pinterest decides when to assign lazy sources. A masonry transform can
+      // move a card into view after its own scroll callback already ran, so
+      // give its visibility observers one coalesced post-layout notification.
+      for (const image of document.images) {
+        if (!visibleRect(image)) continue;
+        if (image.loading === 'lazy') image.loading = 'eager';
+        if ((image.currentSrc || image.src) && image.complete && image.naturalWidth > 0 && typeof image.decode === 'function') image.decode().catch(() => {});
+      }
+      dispatchingVisibilityRefresh = true;
+      try {
+        window.dispatchEvent(new Event('scroll'));
+        document.dispatchEvent(new Event('scroll'));
+      } finally { dispatchingVisibilityRefresh = false; }
+    });
   }
   function reflowMasonry() {
-    const cards = [...document.querySelectorAll('[data-grid-item="true"][role="listitem"]')];
-    const positioned = cards.map(card => {
-      if (!card.dataset.pinterestCleanOriginalTransform) card.dataset.pinterestCleanOriginalTransform = card.style.transform || '';
-      if (!card.dataset.pinterestCleanOriginalHeight) card.dataset.pinterestCleanOriginalHeight = card.style.height || '';
-      const original = card.dataset.pinterestCleanOriginalTransform || '';
-      const match = original.match(/translateX\(\s*([-+]?\d*\.?\d+)px\s*\)\s*translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/);
-      return match ? { card, x: Number(match[1]), y: Number(match[2]), height: card.offsetHeight || parseFloat(card.style.height) || 0, hidden: card.getAttribute('data-pinterest-clean-hidden') === 'true' } : null;
-    }).filter(Boolean);
-    const hidden = positioned.filter(item => item.hidden);
-    for (const item of positioned) {
-      if (item.hidden) continue;
-      const shift = hidden.filter(other => Math.abs(other.x - item.x) < 2 && other.y < item.y).reduce((sum, other) => sum + other.height + 1, 0);
-      const original = item.card.dataset.pinterestCleanOriginalTransform || '';
-      if (shift) item.card.style.transform = original.replace(/translateY\(\s*([-+]?\d*\.?\d+)px\s*\)/, `translateY(${item.y - shift}px)`);
-      else item.card.style.transform = original;
+    let visualChange = false;
+    const cards = new Set(document.querySelectorAll('[data-grid-item="true"][role="listitem"]'));
+    for (const card of masonryObserved) {
+      if (cards.has(card)) continue;
+      const state = masonryState.get(card);
+      if (state && card.style.transform === state.applied && state.applied !== state.original) {
+        card.style.transform = state.original;
+        visualChange = true;
+      }
+      card.removeAttribute('data-pinterest-clean-masonry');
+      masonryResize?.unobserve(card);
+      masonryObserved.delete(card);
+      masonryState.delete(card);
     }
-    const lists = new Set(positioned.map(item => item.card.closest('[role="list"]')).filter(Boolean));
-    for (const list of lists) {
-      if (!list.dataset.pinterestCleanOriginalHeight) list.dataset.pinterestCleanOriginalHeight = list.style.height || '';
-      if (!hidden.length) { list.style.height = list.dataset.pinterestCleanOriginalHeight || ''; continue; }
-      const visibleBottom = positioned.filter(item => !item.hidden).reduce((max, item) => {
-        const shift = hidden.filter(other => Math.abs(other.x - item.x) < 2 && other.y < item.y).reduce((sum, other) => sum + other.height + 1, 0);
-        return Math.max(max, item.y - shift + item.height);
-      }, 0);
-      if (visibleBottom > 0) list.style.height = `${visibleBottom}px`;
+    const groups = new Map();
+    const visible = [];
+    gridGapCount = 0;
+    for (const card of cards) {
+      const current = card.style.transform;
+      const list = card.closest('[role="list"]') || card.parentElement;
+      const width = list.clientWidth;
+      const identity = card.getAttribute('data-item-index') || card.getAttribute('data-index') || card.getAttribute('data-test-pin-id')
+        || card.querySelector('[data-test-pin-id]')?.getAttribute('data-test-pin-id') || '';
+      let state = masonryState.get(card);
+      const stableOrigin = state?.managed === true && current === state.applied
+        && state.route === location.href && state.width === width && state.identity === identity;
+      // Pinterest owns the baseline. A new transform means its virtualizer
+      // moved/reused the cell, so never reapply a stale cached position.
+      if (!state || current !== state.applied) {
+        state = { original: current, applied: current, height: state?.height || 0 };
+        masonryState.set(card, state);
+      }
+      state.route = location.href;
+      state.width = width;
+      state.identity = identity;
+      if (!current || current === 'none') continue;
+      const position = masonryPosition(state.original);
+      if (!position) continue;
+      const height = card.offsetHeight || parseFloat(card.style.height) || state.height;
+      if (height > 0) state.height = height;
+      if (!masonryObserved.has(card)) { masonryObserved.add(card); masonryResize?.observe(card); }
+      const hidden = card.getAttribute('data-pinterest-clean-hidden') === 'true' || getComputedStyle(card).display === 'none';
+      if (!groups.has(list)) groups.set(list, []);
+      const item = { card, state, ...position, height: state.height, hidden, stableOrigin };
+      groups.get(list).push(item);
+      const rect = card.getBoundingClientRect();
+      if (!hidden && rect.bottom > 0 && rect.top < innerHeight) visible.push({ card, top: rect.top });
     }
+    const anchor = visible.sort((a, b) => a.top - b.top)[0];
+    const scroller = gridScrollOwner(anchor?.card.parentElement);
+    const preserveAnchor = anchor && scroller && scroller.scrollTop > 0;
+    for (const [list, items] of groups) {
+      const columns = [];
+      for (const item of items) {
+        let column = columns.find(column => Math.abs(column[0].x - item.x) < 2);
+        if (!column) { column = []; columns.push(column); }
+        column.push(item);
+      }
+      columns.forEach(column => column.sort((a, b) => a.y - b.y));
+      // Estimate the actual small card gutter across the whole grid, so a
+      // column containing only a reserved ad gap can borrow a measured gutter
+      // from an intact neighbouring column. Never use a large vacant span as
+      // the gutter. Independent lists (headers/sections included) stay apart.
+      const gaps = columns.flatMap(column => column.slice(1).map((item, index) => {
+        const before = column[index];
+        return before.height > 0 ? item.y - before.y - before.height : -1;
+      })).filter(gap => gap >= 0 && gap <= 32);
+      const cachedGutter = masonryGutters.get(list);
+      const gap = gaps.length ? Math.min(...gaps) : cachedGutter?.route === location.href ? cachedGutter.gap : 1;
+      if (gaps.length) masonryGutters.set(list, { route: location.href, gap });
+      const owner = gridScrollOwner(list);
+      const listRect = list.getBoundingClientRect();
+      const ownerRect = owner === document.scrollingElement ? { top: 0, bottom: innerHeight } : owner?.getBoundingClientRect();
+      // Reserved first slots may have no mounted node at all. Only infer a
+      // zero origin when this grid's start is visible in an unscrolled owner;
+      // an offscreen grid or virtualized mid-feed range keeps its source y.
+      const startsAtGridTop = owner && owner.scrollTop <= 1 && ownerRect
+        && listRect.top >= Math.max(0, ownerRect.top) - 1
+        && listRect.top < Math.min(innerHeight, ownerRect.bottom) && listRect.bottom > 0;
+      for (const column of columns) {
+        // A virtualizer may mount only a mid-feed window. Preserve its source
+        // origin, but pack every visible cell after it consecutively. At the
+        // grid's initial range, leading reserved/hidden slots also collapse.
+        const firstVisible = column.find(item => !item.hidden && item.height > 0);
+        const preserved = firstVisible?.stableOrigin ? masonryPosition(firstVisible.state.applied) : null;
+        // A mere scroll must not undo a known packed origin. A source change,
+        // identity reuse, route/width change, or genuinely new mounted range
+        // invalidates that local mapping and falls back to the native origin.
+        let nextY = startsAtGridTop ? 0 : preserved?.y ?? column[0].y;
+        let lastKnownBottom = null;
+        for (const [index, item] of column.entries()) {
+          const managed = config.filteringEnabled === true && item.height > 0;
+          if (managed) {
+            if (item.card.getAttribute('data-pinterest-clean-masonry') !== 'true') item.card.setAttribute('data-pinterest-clean-masonry', 'true');
+          } else item.card.removeAttribute('data-pinterest-clean-masonry');
+          const packedY = managed && !item.hidden ? nextY : item.y;
+          const desired = packedY === item.y ? item.state.original : translatedMasonry(item.state.original, packedY);
+          if (item.card.style.transform !== desired) {
+            item.card.style.transform = desired;
+            visualChange = true;
+          }
+          item.state.applied = item.card.style.transform;
+          item.state.appliedStyle = item.card.getAttribute('style');
+          item.state.managed = managed;
+          if (item.hidden) continue;
+          if (item.height <= 0) {
+            // Unmeasured placeholders define a source boundary; do not stack
+            // resolved neighbours on top of a card whose height is unknown.
+            nextY = column[index + 1]?.y ?? item.y;
+            continue;
+          }
+          const gapStart = lastKnownBottom === null ? startsAtGridTop ? 0 : null : lastKnownBottom + gap;
+          const viewportTop = Math.max(0, ownerRect?.top || 0);
+          const viewportBottom = Math.min(innerHeight, ownerRect?.bottom ?? innerHeight);
+          // Only unresolved gaps intersecting this viewport can hold initial
+          // readiness. Unknown far-offscreen placeholders are irrelevant.
+          if (gapStart !== null && packedY - gapStart > 1
+            && listRect.top + packedY > viewportTop && listRect.top + gapStart < viewportBottom) gridGapCount++;
+          lastKnownBottom = packedY + item.height;
+          nextY = lastKnownBottom + gap;
+        }
+      }
+    }
+    // Keep Pinterest's virtualized list height: rendered cells alone do not
+    // describe its offscreen extent. Preserve the user's visible anchor.
+    if (preserveAnchor && anchor.card.isConnected) {
+      const delta = anchor.card.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
+    }
+    if (visualChange) scheduleVisibilityRefresh();
+  }
+  function shouldHideGridCard(card) {
+    if (config.filteringEnabled !== true) return false;
+    for (const rule of cosmetics) {
+      try { if (card.matches(rule.selector) || card.querySelector(rule.selector)) return true; } catch (_) {}
+    }
+    for (const rule of rules) {
+      let containers;
+      try {
+        containers = card.matches(rule.container) ? [card] : card.querySelectorAll(rule.container);
+      } catch (_) { continue; }
+      for (const container of containers) {
+        let labels;
+        try { labels = rule.label === ':scope' ? [container] : container.querySelectorAll(rule.label); } catch (_) { continue; }
+        for (const label of labels) {
+          const text = rule.pseudo ? getComputedStyle(label, rule.pseudo).content : label.textContent;
+          if (rule.regex.test(text || '')) return true;
+        }
+      }
+    }
+    return hasGenericAdMarker(card);
+  }
+  function applyGridLayout(affected) {
+    layoutPending = true;
+    let visibilityChanged = false;
+    try {
+      for (const card of affected) {
+        if (!card.isConnected || !card.matches('[data-grid-item="true"]')) continue;
+        if (shouldHideGridCard(card)) {
+          if (card.getAttribute('data-pinterest-clean-hidden') !== 'true') {
+            card.setAttribute('data-pinterest-clean-hidden', 'true');
+            visibilityChanged = true;
+          }
+        } else if (card.hasAttribute('data-pinterest-clean-hidden')) {
+          card.removeAttribute('data-pinterest-clean-hidden');
+          visibilityChanged = true;
+        }
+      }
+      // MutationObserver runs before the browser paints the external change.
+      // Only affected cells need reclassification; full rule scans stay idle
+      // batched. Repack immediately so even active scrolling shows no flash.
+      reflowMasonry();
+      if (window.__pinterestCleanFilterDebug) window.__pinterestCleanFilterDebug = Object.freeze({
+        ...window.__pinterestCleanFilterDebug,
+        gridGapCount,
+        hiddenMatches: document.querySelectorAll('[data-pinterest-clean-hidden="true"]').length
+      });
+    } finally { layoutPending = false; }
+    if (visibilityChanged) scheduleVisibilityRefresh();
+    scheduleReadiness();
+  }
+  function scheduleMasonryAtTop(event) {
+    const target = event.target === document ? document.scrollingElement : event.target;
+    if (!target || target.scrollTop > 1 || masonryTopFrame || !masonryObserved.size) return;
+    masonryTopFrame = requestAnimationFrame(() => {
+      masonryTopFrame = 0;
+      reflowMasonry();
+      if (window.__pinterestCleanFilterDebug) window.__pinterestCleanFilterDebug = Object.freeze({
+        ...window.__pinterestCleanFilterDebug,
+        gridGapCount
+      });
+    });
   }
   let queued = false;
+  let lastScrollAt = -Infinity;
+  let scanCount = 0;
+  let maxScanMilliseconds = 0;
+  const imageReadiness = new WeakMap();
+  function visibleRect(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth
+      && getComputedStyle(element).visibility !== 'hidden' ? rect : null;
+  }
+  function hasUsableContent() {
+    // A bare logo or app-install interstitial is not the first useful page.
+    for (const loading of document.querySelectorAll('[aria-busy="true"], [role="progressbar"], [data-test-id="spinner"]')) {
+      // Media timelines are permanent progress controls, not page-loading
+      // indicators. Explicit busy/spinner states still hold readiness.
+      if (loading.matches('[role="progressbar"]') && !loading.matches('[aria-busy="true"], [data-test-id="spinner"]')
+        && loading.closest('video, audio, [data-test-id*="video" i], [data-test-id*="player" i], [data-test-id*="playback" i], [aria-label*="video" i], [aria-label*="playback" i]')) continue;
+      if (visibleRect(loading)) return false;
+    }
+    for (const skip of document.querySelectorAll('[data-test-id="skip-app-install-button"]')) {
+      if (visibleRect(skip)) return false;
+    }
+    for (const card of document.querySelectorAll('[data-grid-item="true"]')) {
+      if (visibleRect(card) && (card.querySelector('img, video, a[href], button') || (card.textContent || '').trim())) return true;
+    }
+    for (const element of document.querySelectorAll('[data-test-id="pin-closeup"] img, [data-test-id="pin-closeup-image"], input[type="email"], input[type="password"], input[autocomplete="username"], [data-test-id="email-signup-button"], [data-test-id="login-button"]')) {
+      if (visibleRect(element)) return true;
+    }
+    for (const form of document.querySelectorAll('form')) {
+      if (visibleRect(form) && [...form.querySelectorAll('input:not([type="hidden"]), textarea')].some(visibleRect)) return true;
+    }
+    if (/^\/search(?:\/|$)/.test(location.pathname)) {
+      for (const input of document.querySelectorAll('input[type="search"], input[placeholder]')) if (visibleRect(input)) return true;
+    }
+    for (const heading of document.querySelectorAll('main h1, [role="main"] h1')) {
+      const text = (heading.textContent || '').trim();
+      if (visibleRect(heading) && text && !/^pinterest[.!]?$/i.test(text) && !/woohoo/i.test(text)) return true;
+    }
+    return false;
+  }
+  function visibleImagesSettled() {
+    let settled = true;
+    for (const image of document.images) {
+      if (!visibleRect(image)) continue;
+      if (!image.complete) { settled = false; continue; }
+      // A completed failed image is settled too: waiting cannot repair it.
+      if (!image.naturalWidth || typeof image.decode !== 'function') continue;
+      const source = image.currentSrc || image.src;
+      let state = imageReadiness.get(image);
+      if (!state || state.source !== source) {
+        state = { source, settled: false };
+        imageReadiness.set(image, state);
+        image.decode().catch(() => {}).then(() => {
+          state.settled = true;
+          if (imageReadiness.get(image) === state) scheduleReadiness();
+        });
+      }
+      if (!state.settled) settled = false;
+    }
+    return settled;
+  }
+  function initialLayoutSignature() {
+    // Geometry only; this stays in memory and never captures pin/account text.
+    const geometry = [innerWidth, innerHeight, gridGapCount];
+    const nodes = document.querySelectorAll('[data-grid-item="true"], main, [role="main"], form, input, img');
+    let count = 0;
+    for (const node of nodes) {
+      const rect = visibleRect(node);
+      if (!rect) continue;
+      geometry.push(Math.round(rect.x * 2), Math.round(rect.y * 2), Math.round(rect.width * 2), Math.round(rect.height * 2));
+      if (++count >= 64) break;
+    }
+    return geometry.join(',');
+  }
+  function scheduleReadiness() {
+    checkReadinessRoute();
+    if (contentReady || readinessFrame || document.hidden) return;
+    readinessFrame = requestAnimationFrame(() => {
+      readinessFrame = 0;
+      checkReadinessRoute();
+      // Native also waits for didFinish. Here we wait for a completed filter
+      // scan and decoded visible images, then require two stable paint frames.
+      if (queued || layoutPending || (config.filteringEnabled === true && gridGapCount > 0) || document.readyState === 'loading' || !hasUsableContent() || !visibleImagesSettled()) {
+        readinessSignature = '';
+        readinessStableFrames = 0;
+        return;
+      }
+      const signature = initialLayoutSignature();
+      readinessStableFrames = signature === readinessSignature ? readinessStableFrames + 1 : 1;
+      readinessSignature = signature;
+      if (readinessStableFrames < 2) { scheduleReadiness(); return; }
+      contentReady = true;
+      if (window.__pinterestCleanFilterDebug) window.__pinterestCleanFilterDebug = Object.freeze({ ...window.__pinterestCleanFilterDebug, ready: true });
+      reportChrome();
+    });
+  }
   function update() {
     queued = false;
     if (!document.documentElement) return;
+    const scanStarted = performance.now();
     if (!style.isConnected) (document.head || document.documentElement).appendChild(style);
     let viewport = document.querySelector('meta[name="viewport"]');
     if (!viewport) {
@@ -174,7 +567,7 @@
     const viewportValue = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
     if (viewport.content !== viewportValue) viewport.content = viewportValue;
     const cosmeticHidden = new Set();
-    for (const rule of config.cosmeticRules.filter(rule => rule.hosts.includes(host))) {
+    for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
     }
     const textHidden = new Set();
@@ -190,61 +583,139 @@
         }
       }
     }
-    const hidden = new Set([...cosmeticHidden, ...textHidden]);
-    const nativeAppPromptHidden = hideNativeAppPrompt();
-    const genericMarkerSamples = [];
+    const appConversions = blockAppConversions();
+    // A hidden pin/label inside a positioned cell still leaves an empty grid
+    // slot. Promote ad matches to their cell so masonry can remove its span.
+    const hidden = new Set([...cosmeticHidden, ...textHidden].map(element => element.closest('[data-grid-item="true"]') || element));
+    appConversions.forEach(element => hidden.add(element));
+    continueInBrowser();
+    let genericMatches = 0;
     document.querySelectorAll('[data-grid-item="true"]').forEach(card => {
-      if (hasGenericAdMarker(card)) {
+      if (config.filteringEnabled === true && hasGenericAdMarker(card)) {
         hidden.add(card);
-        if (genericMarkerSamples.length < 20) genericMarkerSamples.push(genericAdMarkerValues(card));
+        genericMatches++;
       }
     });
     // Virtualized grids reuse DOM nodes: restore a former ad when it becomes organic.
+    let visibilityChanged = false;
     document.querySelectorAll('[data-pinterest-clean-hidden="true"]').forEach(el => {
-      if (!hidden.has(el)) el.removeAttribute('data-pinterest-clean-hidden');
+      if (!hidden.has(el)) {
+        el.removeAttribute('data-pinterest-clean-hidden');
+        visibilityChanged = true;
+      }
     });
     hidden.forEach(el => {
-      if (el.getAttribute('data-pinterest-clean-hidden') !== 'true') el.setAttribute('data-pinterest-clean-hidden', 'true');
+      if (el.getAttribute('data-pinterest-clean-hidden') !== 'true') {
+        el.setAttribute('data-pinterest-clean-hidden', 'true');
+        visibilityChanged = true;
+      }
     });
+    stabilizeSearchHeader();
     // Masonry reflow is applied only when a real Pinterest positioned grid is present.
     reflowMasonry();
+    if (visibilityChanged) scheduleVisibilityRefresh();
     // Diagnostics contain rule and match counts only: never page text, URLs,
     // cookies, or references to page elements.
     window.__pinterestCleanFilterDebug = Object.freeze({
       enabled: config.filteringEnabled === true,
       host,
-      cosmeticRules: config.cosmeticRules.filter(rule => rule.hosts.includes(host)).length,
+      cosmeticRules: cosmetics.length,
       textRules: rules.length,
       cosmeticMatches: cosmeticHidden.size,
       textMatches: textHidden.size,
-      hiddenMatches: hidden.size
-      , genericMatches: genericMarkerSamples.length
-      , genericMarkerSamples
-      , nativeAppPromptHidden
+      appConversionMatches: appConversions.size,
+      hiddenMatches: hidden.size,
+      genericMatches,
+      gridGapCount,
+      ready: contentReady
     });
-    try {
-      console.log('[PinterestClean filter-debug]', JSON.stringify(window.__pinterestCleanFilterDebug));
-      window.webkit?.messageHandlers?.filterDebug?.postMessage(window.__pinterestCleanFilterDebug);
-    } catch (_) {}
     reportChrome();
+    const lastScanMilliseconds = performance.now() - scanStarted;
+    maxScanMilliseconds = Math.max(maxScanMilliseconds, lastScanMilliseconds);
+    window.__pinterestCleanPerformance = Object.freeze({ scanCount: ++scanCount, lastScanMilliseconds, maxScanMilliseconds });
+    scheduleReadiness();
   }
   function schedule() {
+    checkReadinessRoute();
+    if (!contentReady) { readinessSignature = ''; readinessStableFrames = 0; }
     if (queued) return;
     queued = true;
-    setTimeout(update, 100);
+    const runWhenIdle = () => {
+      if (document.hidden) { queued = false; return; }
+      const remaining = 160 - (performance.now() - lastScrollAt);
+      if (remaining > 0) { setTimeout(runWhenIdle, remaining); return; }
+      requestAnimationFrame(() => {
+        if (performance.now() - lastScrollAt < 160) runWhenIdle();
+        else update();
+      });
+    };
+    setTimeout(runWhenIdle, 80);
   }
-  window.__pinterestCleanUpdate = next => { config = next; rules = buildRules(); schedule(); };
+  window.__pinterestCleanUpdate = next => {
+    // Each native installation has its own readiness handshake. A previous
+    // ready palette cannot reveal a newly configured filter/theme generation.
+    contentReady = false;
+    readinessSignature = '';
+    readinessStableFrames = 0;
+    if (readinessFrame) { cancelAnimationFrame(readinessFrame); readinessFrame = 0; }
+    config = next;
+    rules = buildRules();
+    cosmetics = (config.cosmeticRules || []).filter(rule => rule.hosts.includes(host));
+    if (window.__pinterestCleanFilterDebug) window.__pinterestCleanFilterDebug = Object.freeze({ ...window.__pinterestCleanFilterDebug, ready: false });
+    reportChrome();
+    schedule();
+  };
   const observer = new MutationObserver(records => {
-    if (records.some(record => record.type !== 'attributes' || record.attributeName !== 'data-pinterest-clean-hidden')) schedule();
+    const affected = new Set();
+    let gridChanged = false;
+    const addGridNodes = node => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches('[data-grid-item="true"]')) { affected.add(node); gridChanged = true; }
+      for (const card of node.querySelectorAll('[data-grid-item="true"]')) { affected.add(card); gridChanged = true; }
+    };
+    const meaningful = records.filter(record => {
+      if (record.type !== 'attributes') return true;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry'].includes(record.attributeName)) return false;
+      if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
+      // Our completed packing writes are already covered by that scan. A
+      // Pinterest height/position/style change differs from the recorded full
+      // applied style and still schedules a fresh baseline/layout pass.
+      if (record.attributeName === 'style' && masonryState.get(record.target)?.appliedStyle === record.target.getAttribute('style')) return false;
+      return true;
+    });
+    for (const record of meaningful) {
+      const element = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      const card = element?.closest('[data-grid-item="true"]');
+      if (card) { affected.add(card); gridChanged = true; }
+      else if (element && masonryObserved.has(element)) gridChanged = true;
+      if (record.type === 'childList') {
+        record.addedNodes.forEach(addGridNodes);
+        for (const node of record.removedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE && (node.matches('[data-grid-item="true"]') || node.querySelector('[data-grid-item="true"]'))) gridChanged = true;
+        }
+      }
+    }
+    if (gridChanged && !document.hidden) applyGridLayout(affected);
+    if (meaningful.length) schedule();
   });
   observer.observe(document, { subtree: true, childList: true, characterData: true,
-    attributes: true });
-  document.addEventListener('DOMContentLoaded', update, { once: true });
+    attributes: true, attributeOldValue: true });
+  document.addEventListener('DOMContentLoaded', schedule, { once: true });
   document.addEventListener('visibilitychange', schedule);
-  document.addEventListener('scroll', scheduleChrome, { passive: true, capture: true });
-  window.addEventListener('resize', scheduleChrome);
+  document.addEventListener('scroll', event => {
+    if (dispatchingVisibilityRefresh) return;
+    lastScrollAt = performance.now();
+    scheduleMasonryAtTop(event);
+  }, { passive: true, capture: true });
+  window.addEventListener('resize', () => { scheduleChrome(); schedule(); });
+  document.addEventListener('load', schedule, true);
+  document.addEventListener('error', schedule, true);
+  window.addEventListener('popstate', schedule);
+  window.addEventListener('hashchange', schedule);
+  window.addEventListener('pagehide', () => { contentReady = false; reportChrome(); });
+  window.addEventListener('pageshow', schedule);
   window.visualViewport?.addEventListener('resize', scheduleChrome);
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', scheduleChrome);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { colourCache.clear(); lastPalette = ''; scheduleChrome(); });
   document.addEventListener('transitionend', scheduleChrome, true);
   document.addEventListener('animationend', scheduleChrome, true);
   document.addEventListener('gesturestart', event => event.preventDefault(), { passive: false });

@@ -160,6 +160,38 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
         if webView === redirectView { sawHTTPRedirect = true }
     }
     private func runPresentationChecks() async throws {
+        _ = mainView.hitTest(CGPoint(x: 20, y: 20), with: nil)
+        func describeTaps(_ view: UIView) {
+            for tap in (view.gestureRecognizers ?? []).compactMap({ $0 as? UITapGestureRecognizer }) where tap.numberOfTapsRequired > 1 {
+                print("ZOOM_TAP_DIAG: type=\(String(describing: type(of: tap))) name=\(tap.name ?? "nil") taps=\(tap.numberOfTapsRequired) touches=\(tap.numberOfTouchesRequired) enabled=\(tap.isEnabled)")
+            }
+            view.subviews.forEach(describeTaps)
+        }
+        describeTaps(mainView)
+        func nativeZoomTaps(_ view: UIView) -> [UITapGestureRecognizer] {
+            let local = (view.gestureRecognizers ?? []).compactMap { $0 as? UITapGestureRecognizer }.filter {
+                $0.numberOfTapsRequired == 2 && $0.numberOfTouchesRequired <= 2 && !($0.name?.hasPrefix("UITextInteraction") ?? false)
+            }
+            return local + view.subviews.flatMap(nativeZoomTaps)
+        }
+        let zoomTaps = nativeZoomTaps(mainView)
+        check(!zoomTaps.isEmpty && !zoomTaps.contains(where: { $0.isEnabled }), "native double-tap zoom recognizers are disabled")
+        func interactiveDoubleTaps(_ view: UIView) -> [UITapGestureRecognizer] {
+            let local = (view.gestureRecognizers ?? []).compactMap { $0 as? UITapGestureRecognizer }.filter {
+                ($0.name?.hasPrefix("UITextInteraction") ?? false) && $0.numberOfTapsRequired == 2 && $0.isEnabled
+            }
+            return local + view.subviews.flatMap(interactiveDoubleTaps)
+        }
+        check(!interactiveDoubleTaps(mainView).isEmpty, "text-selection double-tap recognizers remain available")
+        func singleTaps(_ view: UIView) -> [UITapGestureRecognizer] {
+            let local = (view.gestureRecognizers ?? []).compactMap { $0 as? UITapGestureRecognizer }.filter {
+                $0.numberOfTapsRequired == 1 && $0.numberOfTouchesRequired == 1 && $0.isEnabled
+            }
+            return local + view.subviews.flatMap(singleTaps)
+        }
+        check(!singleTaps(mainView).isEmpty, "ordinary single-tap recognizers remain available")
+        zoomTaps.forEach { $0.isEnabled = true }
+        check(!zoomTaps.contains(where: { $0.isEnabled }), "zoom taps stay disabled when WebKit re-enables them between layouts")
         mainView.pageZoom = 2
         mainView.scrollView.setZoomScale(2, animated: false)
         mainView.setNeedsLayout(); mainView.layoutIfNeeded()
@@ -175,16 +207,37 @@ final class AuthFixtureHandler: NSObject, WKURLSchemeHandler {
         check(mainView.scrollView.contentSize.width <= mainView.scrollView.bounds.width + 1, "provider-style document remains fitted and horizontally reachable")
         let native = PageChromeController(in: view)
         chrome = native
-        native.apply(ChromePalette(["top":[10.0,20.0,30.0],"bottom":[240.0,240.0,240.0]])!)
+        native.apply(ChromePalette(["top":[10.0,20.0,30.0],"bottom":[240.0,240.0,240.0],"page":[250.0,250.0,250.0]])!)
         view.layoutIfNeeded()
-        check(native.topArea.backgroundColor?.isEqual(UIColor(red: 10.0/255, green: 20.0/255, blue: 30.0/255, alpha: 1)) == true, "native status-area tint matches page top")
+        check(native.topArea.backgroundColor?.isEqual(UIColor(red: 250.0/255, green: 250.0/255, blue: 250.0/255, alpha: 1)) == true, "native status-area tint follows the stable app theme instead of viewport content")
         check(native.bottomArea.backgroundColor?.isEqual(UIColor(red: 240.0/255, green: 240.0/255, blue: 240.0/255, alpha: 1)) == true, "native home-area tint matches page bottom")
-        check(native.statusBarStyle == .lightContent, "dark header gets light status-bar content")
-        native.apply(ChromePalette(["top":[255.0,255.0,255.0],"bottom":[0.0,0.0,0.0]])!)
+        check(native.statusBarStyle == .darkContent, "light app theme gets dark status-bar content despite a dark viewport header")
+        native.apply(ChromePalette(["top":[255.0,255.0,255.0],"bottom":[0.0,0.0,0.0],"page":[18.0,18.0,18.0]])!)
         var red: CGFloat = -1, green: CGFloat = -1, blue: CGFloat = -1, alpha: CGFloat = -1
         native.bottomArea.backgroundColor?.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         print("PRESENTATION_DIAG: status=\(native.statusBarStyle.rawValue) footer=\(red),\(green),\(blue),\(alpha)")
-        check(native.statusBarStyle == .darkContent && red == 0 && green == 0 && blue == 0 && alpha == 1, "native chrome follows changed light header/dark footer")
+        check(native.statusBarStyle == .lightContent && red == 0 && green == 0 && blue == 0 && alpha == 1, "status contrast follows dark app theme while footer remains independent")
+        native.attach(to: mainView)
+        let lastTheme = ChromePalette(["top":[255.0,255.0,255.0],"bottom":[230.0,230.0,230.0],"page":[244.0,244.0,244.0]])!
+        native.apply(lastTheme)
+        native.setContentVisible(false)
+        let nextTheme = ChromePalette(["top":[12.0,12.0,12.0],"bottom":[20.0,20.0,20.0],"page":[18.0,18.0,18.0]])!
+        native.apply(nextTheme)
+        let lastColour = UIColor(red: 244.0/255, green: 244.0/255, blue: 244.0/255, alpha: 1)
+        check(native.topArea.backgroundColor?.isEqual(lastColour) == true && native.bottomArea.backgroundColor?.isEqual(lastColour) == true && view.backgroundColor?.isEqual(lastColour) == true, "held splash keeps the last page theme uniformly across native surfaces")
+        native.setContentVisible(true)
+        let nextColour = UIColor(red: 18.0/255, green: 18.0/255, blue: 18.0/255, alpha: 1)
+        print("THEME_NATIVE_DIAG: root=\(String(describing: view.backgroundColor)) web=\(String(describing: mainView.backgroundColor)) scroll=\(String(describing: mainView.scrollView.backgroundColor)) under=\(mainView.underPageBackgroundColor)")
+        func matchesPageColour(_ colour: UIColor?) -> Bool {
+            var r: CGFloat = -1, g: CGFloat = -1, b: CGFloat = -1, a: CGFloat = -1
+            guard colour?.getRed(&r, green: &g, blue: &b, alpha: &a) == true else { return false }
+            let expected = CGFloat(18.0/255)
+            return abs(r-expected) < 0.000001 && abs(g-expected) < 0.000001 && abs(b-expected) < 0.000001 && a == 1
+        }
+        check(matchesPageColour(view.backgroundColor) && matchesPageColour(mainView.backgroundColor) && matchesPageColour(mainView.scrollView.backgroundColor) && matchesPageColour(mainView.underPageBackgroundColor), "revealed native container and WebView share the actual page background")
+        check(native.topArea.layer.animationKeys()?.isEmpty ?? true, "theme handoff does not interpolate mismatched native colors")
+        native.persistCurrentTheme()
+        check(PinterestThemeStore.load() == nextTheme, "last applied actual theme survives controller recreation")
         let access = ThreeFingerSettingsAccess(in: view) { _ in }
         settingsAccess = access
         check(access.recognizer.numberOfTouchesRequired == 3 && access.recognizer.numberOfTapsRequired == 1, "settings uses three-finger single tap")

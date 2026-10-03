@@ -1,0 +1,2 @@
+pinterest.*##div[data-grid-item="true"]:has([data-test-pin-id] span:contains(/Promoted by Acme/))
+pinterest.*##div[data-grid-item="true"]:has([data-test-pin-id] div:matches-css(before, content:/Promoted by Acme/))

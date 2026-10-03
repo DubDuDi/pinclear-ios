@@ -1,6 +1,7 @@
-# pintereset
+# PinClear
 
-A standalone iPhone client with a native UIKit shell around Pinterest, isolated
+A standalone iPhone client displayed as **Pinterest**, with a native UIKit shell
+around Pinterest, isolated
 persistent web storage, generic ad filtering, and Pinterest-only browsing.
 Requires iOS 17 or later. No package installation or API credentials are needed
 to build the client. This is an independent project.
@@ -12,36 +13,72 @@ scheme and an iPhone simulator, then Run. For an actual iPhone, select your
 Apple development team under Signing & Capabilities and choose your device.
 The included unsigned IPA needs signing before it can be installed.
 
-The app opens Pinterest's login page. Pinterest controls login and subsequent
+First use opens Pinterest's login page. After a content page has loaded,
+subsequent launches start at Pinterest home. Pinterest controls login and subsequent
 routing. Its website remains the source of pins, search, boards, saves, profile,
 and account behavior. The app adds no address field or general browser tabs.
 
 ## App behavior
 
+- The WebView and its initial cosmetic protection load immediately. Compiled
+  rules are reused by content hash; online-list parsing runs at utility
+  priority off the main actor after the initial page has settled.
+- Initial loading is an actual Pinterest-style mark-only splash. It uses the
+  last stable Pinterest page colour across the window, safe areas, WebView and
+  overlay, then stays in place until filtering, image settlement and masonry
+  packing report a stable presentation. Slow connections add a status and
+  **Try again** after 12 seconds. Full-page navigations and reloads re-enter
+  the same splash until the new committed document has finished and its own
+  images, filtering, and masonry presentation are ready. In-page transitions
+  keep the current Pinterest surface.
+- Native transitions opt into the display's supported refresh rate, up to
+  120 Hz on ProMotion devices, and respect Reduce Motion. WebKit and iOS still
+  control webpage rendering and actual refresh rate; the app does not force
+  an idle display loop.
+- Page scans are coalesced and frame-aligned, deferred during active scrolling,
+  and resumed after 160 ms of scroll idle. Returning a virtualized feed to its
+  top performs a lightweight frame-coalesced masonry repack immediately; it
+  does not wait for the full idle scan. Page colors use a bounded cache.
+  Diagnostics remain available without per-scan logging.
+
 - Persistent data store with its own UUID, isolated from Safari and unrelated
   app web views. The client never extracts or exports account tokens.
-- Full-width Pinterest content with independently matched native top/bottom
-  backgrounds. Page-edge colours update with route, theme, scrolling and
-  transitions, including translucent header groups. Status text contrast follows
-  the top colour; the system controls the home-indicator foreground. The notch,
-  home indicator and system safe areas remain clear of interactive content.
+- Full-width Pinterest content with a native status area locked to the stable
+  Pinterest page/app theme. Scrolling never resamples or retints the status
+  bar; its text contrast follows the page theme. The bottom safe area may still
+  follow Pinterest's footer colour independently. The system controls the
+  home-indicator foreground, and both safe areas remain clear of controls.
 - Native back swipe, loading and retry states, inline media,
   platform file uploads, password autofill, and interactive keyboard dismissal.
+- Image download actions from Pinterest's `i.pinimg.com` host and first-party
+  image blobs open the native share sheet for saving or sharing the image.
+  Download responses must be supported image types, and redirects remain
+  restricted to the image download allow-list.
+- Long-press a Pinterest image for **Download image** and, when the image links
+  to a Pinterest pin, **Share pin**. A native progress panel shows the active
+  download and provides **Cancel**. Only one image downloads at a time, and
+  temporary files are removed after sharing, cancellation, or failure.
 - Normal browser scrolling without edge bounce, including sign-in sheets.
   Pull-to-refresh is disabled; use **Reload Pinterest** in the three-finger
   settings menu to refresh.
 - Browser zoom is disabled: Pinterest uses a fixed 1x viewport, inputs retain
   minimum 16px sizing, and native pinch/page/focus scaling is locked. Provider
   pages keep their normal fitted width while further zoom remains disabled.
+  Native smart-zoom double taps are disabled while text selection and ordinary
+  single taps remain available, preventing rapid tap bursts from zooming.
+- The search landing page's immersive promotional/suggested-search hero and
+  its carousel dots are filtered using their captured structural marker.
+  The search field and ordinary suggested searches remain; header spacing is
+  adjusted when needed and restored when ad filtering is disabled.
 - The floating settings control is hidden. A three-finger single tap anywhere
   in the Pinterest view opens native settings: filter on/off, online refresh,
   ad-filter diagnostics, reload and Back. Diagnostics report only rule and
   match counts for the current page; they never expose page text, cookies or
   account data. Disabling filters does not disable navigation isolation.
 - HTTPS navigation checks reject deceptive suffixes, userinfo, nonstandard
-  ports, unlisted hosts, custom schemes, nonrenderable downloads and external
-  pin links. Response redirects are checked too. Link previews and web context
-  menus are suppressed so they cannot launch a general browser.
+  ports, unlisted hosts, custom schemes, unsupported downloads and external
+  pin links. Response redirects are checked too. Link previews and general web
+  context menus are suppressed; the app supplies its own image action sheet.
 - Only specific reCAPTCHA, hCaptcha and Turnstile challenge iframe paths are
   excepted from the frame navigation lock. These exceptions never permit
   top-level navigation. Images, scripts and other subresources remain governed
@@ -74,11 +111,26 @@ injected presentation scripts.
 Cosmetic rules rescan debounced DOM changes and restore virtualized cells when
 an ad is reused as an organic pin. The runtime also reflows Pinterest's
 positioned masonry columns after hidden sponsored cards and restores original
-positions when cards become organic again. The Pinterest app-install prompt
-(`Woohoo! You're ready to go.` / Open app / Continue in browser) is removed
-from the embedded page. Updates reach the current document in an isolated
-script world without reloading it. Pinterest can change its markup; complete
+positions when cards become organic again. Reflow is isolated per grid and
+column, follows Pinterest's updated cell positions and image sizes, preserves
+the visible scroll anchor, and retains the virtualized list's offscreen height.
+Affected cells are classified and packed synchronously from the mutation fast
+lane before the next frame, while managed wrapper transitions are disabled, so
+reserved ad space is never revealed and then visibly animated closed.
+Updates reach the current document
+in an isolated script world without reloading it. Pinterest can change its
+markup; complete
 ad removal on every future layout is not guaranteed.
+
+When Pinterest shows its exact `Woohoo! You're ready to go.` app-install
+sheet, the client requests a native navigation to Pinterest home. It does not
+hide the sheet or interact with similarly named controls elsewhere.
+
+Mobile app-conversion dialogs such as **Pinterest is better on the app** are
+blocked using their dedicated `appUpsell-iframe` marker. The containing dialog
+and its backdrop are hidden immediately, and its own `appUpsell-continue`
+close button is activated with bounded retries to release Pinterest's modal
+state. Generic mobile sign-in masks and ordinary pin text stay visible.
 
 See `NOTICE.md` and `LICENSE` for filter attribution and GPL-3.0 distribution.
 
@@ -146,6 +198,16 @@ the live app: `related-pins-name` sponsored labels, linked sponsored footers,
 generic promoted markers, dynamic insertion, virtualized reuse, and masonry
 reflow.
 
+The DEBUG image-visibility harness performs a repeated down/up traversal of the
+logged-in simulator feed, records synchronized video and a final screenshot,
+and captures privacy-safe card/image geometry and load state. It fails when an
+organic card remains hidden or an onscreen image remains unrendered for five
+seconds:
+
+```sh
+python3 scripts/test-image-visibility.py <simulator-udid> <Debug-app-path>
+```
+
 ### Maintained-list and simulator harness
 
 ```sh
@@ -177,9 +239,15 @@ Startup regression (CLI-only, boot the device first):
 python3 scripts/test-launch.py <simulator-udid> build/Simulator/Build/Products/Debug-iphonesimulator/PinterestClean.app --duration 20
 ```
 
+Add `--startup-metrics` with a Debug build to record controller-relative times
+for the first request, native visibility, filter readiness, page completion and
+the first filtered/stable presentation. The harness checks that the first
+request does not wait for filter preparation and that content cannot reveal
+before completion and presentation readiness.
+
 The app adopts UIKit's scene lifecycle through AppDelegate, SceneDelegate and
 its scene manifest. This is required for apps built with the iOS 27 SDK.
-Version 1.0.1 (2) fixes the legacy-lifecycle startup trap, displays `pintereset`
+Version 1.0.1 (2) fixes the legacy-lifecycle startup trap, displays `Pinterest`
 and uses the user's supplied Pinterest icon.
 
 

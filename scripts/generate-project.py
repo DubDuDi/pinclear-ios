@@ -9,11 +9,11 @@ def ident(key): return hashlib.sha1(key.encode()).hexdigest()[:24].upper()
 def add(key, value): objects[ident(key)] = value; return ident(key)
 def quote(value): return json.dumps(str(value))
 sources = sorted((root / 'PinterestClean').rglob('*.swift'))
-resources = [root / 'PinterestClean/Resources/native.js', root / 'PinterestClean/Resources/seed-filters.json', root / 'PinterestClean/Resources/Assets.xcassets']
+resources = [root / 'PinterestClean/Resources/native.js', root / 'PinterestClean/Resources/seed-filters.json', root / 'PinterestClean/Resources/Assets.xcassets', root / 'PinterestClean/Resources/LaunchScreen.storyboard']
 source_build, resource_build, refs = [], [], []
 for path in sources + resources:
     rel = str(path.relative_to(root)); suffix = path.suffix
-    typ = {'swift': 'sourcecode.swift', 'js': 'sourcecode.javascript', 'json': 'text.json', 'xcassets': 'folder.assetcatalog'}[suffix[1:]]
+    typ = {'swift': 'sourcecode.swift', 'js': 'sourcecode.javascript', 'json': 'text.json', 'xcassets': 'folder.assetcatalog', 'storyboard': 'file.storyboard'}[suffix[1:]]
     ref = add(rel, '{isa = PBXFileReference; lastKnownFileType = '+typ+'; path = '+quote(rel)+'; sourceTree = SOURCE_ROOT;}')
     refs.append(ref)
     build = add('build-'+rel, '{isa = PBXBuildFile; fileRef = '+ref+';}')
@@ -29,7 +29,7 @@ def configurations(key, target):
     for name in ['Debug','Release']:
         settings = {'IPHONEOS_DEPLOYMENT_TARGET':'17.0','SDKROOT':'iphoneos','SWIFT_VERSION':'5.0','CLANG_ENABLE_MODULES':'YES','CLANG_ENABLE_OBJC_ARC':'YES'}
         if target:
-            settings.update({'PRODUCT_BUNDLE_IDENTIFIER':'com.kleja.PinterestClean','PRODUCT_NAME':'$(TARGET_NAME)','INFOPLIST_FILE':'PinterestClean/Info.plist','GENERATE_INFOPLIST_FILE':'NO','TARGETED_DEVICE_FAMILY':'1','CODE_SIGN_STYLE':'Automatic','MARKETING_VERSION':'1.0.4','CURRENT_PROJECT_VERSION':'5','ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','SWIFT_EMIT_LOC_STRINGS':'YES'})
+            settings.update({'PRODUCT_BUNDLE_IDENTIFIER':'com.kleja.PinterestClean','PRODUCT_NAME':'$(TARGET_NAME)','INFOPLIST_FILE':'PinterestClean/Info.plist','GENERATE_INFOPLIST_FILE':'NO','TARGETED_DEVICE_FAMILY':'1','CODE_SIGN_STYLE':'Automatic','MARKETING_VERSION':'1.0.4','CURRENT_PROJECT_VERSION':'11','ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','LD_RUNPATH_SEARCH_PATHS':'$(inherited) @executable_path/Frameworks','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator','SUPPORTS_MACCATALYST':'NO','SWIFT_EMIT_LOC_STRINGS':'YES'})
         settings.update({'SWIFT_OPTIMIZATION_LEVEL':'-Onone' if name=='Debug' else '-O','DEBUG_INFORMATION_FORMAT':'dwarf' if name=='Debug' else 'dwarf-with-dsym','SWIFT_ACTIVE_COMPILATION_CONDITIONS':'DEBUG' if name=='Debug' else ''})
         configs.append(add(key+name,'{isa = XCBuildConfiguration; buildSettings = {'+' '.join(k+' = '+quote(v)+';' for k,v in settings.items())+'}; name = '+name+';}'))
     return add(key+'list','{isa = XCConfigurationList; buildConfigurations = ('+','.join(configs)+'); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;}')

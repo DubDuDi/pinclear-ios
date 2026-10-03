@@ -1,19 +1,50 @@
 import UIKit
 import WebKit
 
-@MainActor final class PinterestController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate, WKScriptMessageHandler {
+@MainActor final class PinterestController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIGestureRecognizerDelegate {
+    private let startupTime = ProcessInfo.processInfo.systemUptime
     private let filters = FilterStore()
     private let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "2B3A1AA9-4F39-4C3B-9DD9-A76D2377F28E")!)
     private var webView: WKWebView!
     private var auth: OAuthController?
     private var authNavigation: UINavigationController?
     private let spinner = UIActivityIndicatorView(style: .large)
+    private let loadingOverlay = UIView()
+    private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
+    private let loadingLabel = UILabel()
+    private let loadingRetry = UIButton(type: .system)
+    private let navigationProgress = UIProgressView(progressViewStyle: .bar)
+    private var progressObservation: NSKeyValueObservation?
+    private var slowLoadTask: Task<Void, Never>?
+    private var progressFinishTask: Task<Void, Never>?
+    private var loadGeneration = 0
+    private var pageHasContent = false
+    private var pageFinished = false
+    private var presentationReady = false
+    private var presentationGeneration = 0
+    private var presentationNavigation: WKNavigation?
+    private var presentationNavigationEpoch = 0
+    private var presentationScript: WKUserScript?
+    private var recoveringRenderer = false
+    private var filtersPrepared = false
+    private var filterRefreshStarted = false
+    #if DEBUG
+    private var launchMetrics: [String: Double] = [:]
+    #endif
     private let recovery = UIStackView()
     private let errorLabel = UILabel()
     private var chrome: PageChromeController!
     private var settingsAccess: ThreeFingerSettingsAccess?
     private var settingsAnchor = CGPoint.zero
     private var liveFeedDumpAttempts = 0
+    #if DEBUG
+    private var imageVisibilityProbeStarted = false
+    #endif
+    private var imageDownloads: [ObjectIdentifier: URL] = [:]
+    private var activeImageDownload: WKDownload?
+    private var startingImageDownload = false
+    private var downloadPanel: UIView?
+    private let downloadProgress = UIProgressView(progressViewStyle: .default)
     private struct FilterDebugSnapshot: Decodable {
         let enabled: Bool
         let host: String
@@ -46,22 +77,184 @@ import WebKit
         get { UserDefaults.standard.object(forKey: "filtersEnabled") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "filtersEnabled") }
     }
+    private var initialPinterestURL: URL {
+        #if DEBUG
+        if let index = CommandLine.arguments.firstIndex(of: "-PinterestStartURL"),
+           CommandLine.arguments.indices.contains(index + 1),
+           let url = URL(string: CommandLine.arguments[index + 1]), NavigationPolicy.isPinterestContent(url) {
+            return url
+        }
+        #endif
+        return URL(string: UserDefaults.standard.bool(forKey: "hasLoadedPinterestContent") ? "https://www.pinterest.com/" : "https://www.pinterest.com/login/")!
+    }
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(spinner)
-        NSLayoutConstraint.activate([spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor), spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-        spinner.startAnimating()
+        if let palette = PinterestThemeStore.load() { applyPageTheme(palette) }
+        buildWebView()
+        configureLoading()
+        beginPageLoading()
+        filters.onChange = { [weak self] in self?.installProtection() }
+        webView.load(URLRequest(url: initialPinterestURL))
+        recordLaunchMetric("webRequestSeconds")
         Task { [weak self] in
             guard let self else { return }
             await filters.prepare()
-            buildWebView()
-            filters.onChange = { [weak self] in self?.installProtection() }
-            webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/login/")!))
+            filtersPrepared = true
+            presentationReady = false
+            installProtection()
+            recordLaunchMetric("filtersPreparedSeconds")
+            refreshFiltersAfterPageReady()
+        }
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        recordLaunchMetric("nativeVisibleSeconds")
+    }
+    private func recordLaunchMetric(_ key: String) {
+        #if DEBUG
+        guard CommandLine.arguments.contains("-PinterestLaunchMetrics"), launchMetrics[key] == nil else { return }
+        launchMetrics[key] = ProcessInfo.processInfo.systemUptime - startupTime
+        let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PinterestClean/launch-metrics.json")
+        if let data = try? JSONSerialization.data(withJSONObject: launchMetrics, options: [.sortedKeys]) {
+            try? data.write(to: file, options: .atomic)
+        }
+        #endif
+    }
+    private func refreshFiltersAfterPageReady() {
+        guard filtersPrepared, pageFinished, pageHasContent, !filterRefreshStarted else { return }
+        filterRefreshStarted = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self else { return }
+            guard !webView.isLoading else { filterRefreshStarted = false; return }
             await filters.update()
         }
     }
+    private func configureLoading() {
+        loadingOverlay.backgroundColor = view.backgroundColor
+        loadingOverlay.translatesAutoresizingMaskIntoConstraints = false
+        loadingLabel.text = "Opening Pinterest…"
+        loadingLabel.font = .preferredFont(forTextStyle: .body)
+        loadingLabel.adjustsFontForContentSizeCategory = true
+        loadingLabel.textColor = .secondaryLabel
+        loadingLabel.textAlignment = .center
+        loadingLabel.numberOfLines = 0
+        loadingLabel.isHidden = true
+        loadingRetry.setTitle("Try again", for: .normal)
+        loadingRetry.addTarget(self, action: #selector(reload), for: .touchUpInside)
+        loadingRetry.isHidden = true
+        let stack = UIStackView(arrangedSubviews: [spinner, loadingLabel, loadingRetry])
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        splashMark.contentMode = .scaleAspectFit
+        splashMark.translatesAutoresizingMaskIntoConstraints = false
+        splashMark.accessibilityLabel = "Pinterest"
+        loadingOverlay.addSubview(splashMark)
+        loadingOverlay.addSubview(stack)
+        view.addSubview(loadingOverlay)
+        navigationProgress.translatesAutoresizingMaskIntoConstraints = false
+        navigationProgress.tintColor = UIColor(red: 0.9, green: 0, blue: 0.14, alpha: 1)
+        navigationProgress.accessibilityLabel = "Pinterest loading progress"
+        view.addSubview(navigationProgress)
+        NSLayoutConstraint.activate([
+            loadingOverlay.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            loadingOverlay.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            loadingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            loadingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
+            splashMark.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
+            splashMark.centerYAnchor.constraint(equalTo: loadingOverlay.centerYAnchor),
+            splashMark.widthAnchor.constraint(equalToConstant: 64),
+            splashMark.heightAnchor.constraint(equalToConstant: 64),
+            stack.topAnchor.constraint(equalTo: splashMark.bottomAnchor, constant: 24),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: loadingOverlay.widthAnchor, constant: -64),
+            navigationProgress.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            navigationProgress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            navigationProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            navigationProgress.heightAnchor.constraint(equalToConstant: 2)
+        ])
+        progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.navigationProgress.isHidden else { return }
+                let progress = max(self.navigationProgress.progress, Float(webView.estimatedProgress))
+                self.navigationProgress.setProgress(progress, animated: !UIAccessibility.isReduceMotionEnabled)
+            }
+        }
+    }
+    private func beginPageLoading(message: String = "Opening Pinterest…") {
+        loadGeneration += 1
+        progressFinishTask?.cancel()
+        slowLoadTask?.cancel()
+        recovery.isHidden = true
+        loadingLabel.text = message
+        loadingLabel.isHidden = true
+        loadingRetry.isHidden = true
+        loadingOverlay.isHidden = pageHasContent
+        if pageHasContent {
+            navigationProgress.isHidden = false
+            navigationProgress.setProgress(0.05, animated: false)
+        } else {
+            navigationProgress.isHidden = true
+            spinner.stopAnimating()
+        }
+        slowLoadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            guard !Task.isCancelled, let self, !self.pageHasContent else { return }
+            self.loadingLabel.text = "Pinterest is taking longer than usual."
+            self.loadingLabel.isHidden = false
+            self.loadingRetry.isHidden = false
+            self.spinner.startAnimating()
+        }
+    }
+    private func finishPageLoading() {
+        slowLoadTask?.cancel()
+        spinner.stopAnimating()
+        loadingLabel.isHidden = true
+        loadingOverlay.isHidden = true
+        navigationProgress.setProgress(1, animated: !UIAccessibility.isReduceMotionEnabled)
+        let generation = loadGeneration
+        progressFinishTask?.cancel()
+        progressFinishTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled, let self, self.loadGeneration == generation else { return }
+            self.navigationProgress.isHidden = true
+        }
+    }
+    private func applyPageTheme(_ palette: ChromePalette) {
+        let page = palette.page
+        let background = UIColor(red: page.red, green: page.green, blue: page.blue, alpha: 1)
+        UIView.performWithoutAnimation {
+            view.backgroundColor = background
+            view.overrideUserInterfaceStyle = page.usesLightContent ? .dark : .light
+            view.window?.backgroundColor = background
+            view.window?.overrideUserInterfaceStyle = view.overrideUserInterfaceStyle
+            loadingOverlay.backgroundColor = background
+            loadingLabel.textColor = page.usesLightContent ? UIColor(white: 1, alpha: 0.7) : UIColor(white: 0, alpha: 0.65)
+            spinner.color = loadingLabel.textColor
+            webView?.backgroundColor = background
+            webView?.underPageBackgroundColor = background
+            webView?.scrollView.backgroundColor = background
+        }
+    }
+    private func revealContentIfReady() {
+        guard pageFinished, presentationReady, filtersPrepared, !pageHasContent else { return }
+        UIView.performWithoutAnimation {
+            chrome.setContentVisible(true)
+            pageHasContent = true
+            recoveringRenderer = false
+            finishPageLoading()
+            recovery.isHidden = true
+        }
+        recordLaunchMetric("firstPresentationReadySeconds")
+        refreshFiltersAfterPageReady()
+        #if DEBUG
+        if CommandLine.arguments.contains("-PinterestVisibilityProbe") { runImageVisibilityProbe() }
+        #endif
+    }
+    func persistCurrentTheme() { chrome?.persistCurrentTheme() }
     private func buildWebView() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
@@ -69,12 +262,14 @@ import WebKit
         config.mediaTypesRequiringUserActionForPlayback = []
         webView = PinterestWebView(frame: .zero, configuration: config)
         config.userContentController.add(self, name: "filterDebug")
+        config.userContentController.add(self, contentWorld: .world(name: "PinterestCleanPresentation"), name: "continueInBrowser")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsLinkPreview = false
         webView.isOpaque = false
-        webView.backgroundColor = .systemBackground
-        webView.underPageBackgroundColor = .systemBackground
+        webView.backgroundColor = view.backgroundColor
+        webView.underPageBackgroundColor = view.backgroundColor
+        webView.scrollView.backgroundColor = view.backgroundColor
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.keyboardDismissMode = .interactive
         webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -89,6 +284,12 @@ import WebKit
         ])
         chrome = PageChromeController(in: view)
         chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
+        chrome.onThemeChange = { [weak self] palette in self?.applyPageTheme(palette) }
+        chrome.onContentReady = { [weak self] in
+            self?.presentationReady = true
+            self?.revealContentIfReady()
+        }
+        chrome.setContentVisible(false)
         chrome.attach(to: webView)
         installProtection()
         configureRecovery()
@@ -96,22 +297,172 @@ import WebKit
             self?.settingsAnchor = point
             self?.showSettings()
         }
+        let imagePress = UILongPressGestureRecognizer(target: self, action: #selector(showImageActions(_:)))
+        imagePress.minimumPressDuration = 0.55
+        imagePress.cancelsTouchesInView = false
+        imagePress.delegate = self
+        webView.addGestureRecognizer(imagePress)
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+    @objc private func showImageActions(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began, presentedViewController == nil,
+              webView.url.map(NavigationPolicy.isPinterest) == true,
+              webView.bounds.width > 0, webView.bounds.height > 0 else { return }
+        let point = recognizer.location(in: webView)
+        let x = point.x / webView.bounds.width
+        let y = point.y / webView.bounds.height
+        let script = """
+        (() => {
+          const hit = document.elementFromPoint(\(x) * innerWidth, \(y) * innerHeight);
+          const card = hit?.closest('[data-test-id="pin"], [data-test-id="pinWrapper"]');
+          const image = hit?.closest('img') || card?.querySelector('img');
+          if (!image) return null;
+          const link = image.closest('a[href]') || card?.querySelector('a[href]');
+          return { image: image.currentSrc || image.src, pin: link?.href || '' };
+        })()
+        """
+        webView.evaluateJavaScript(script, in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
+            guard let self, self.presentedViewController == nil,
+                  case .success(let value) = result, let info = value as? [String: String],
+                  let address = info["image"], let image = URL(string: address),
+                  NavigationPolicy.isImageDownloadURL(image) else { return }
+            let actions = UIAlertController(title: "Image", message: nil, preferredStyle: .actionSheet)
+            actions.addAction(UIAlertAction(title: "Download image", style: .default) { [weak self] _ in self?.startImageDownload(image) })
+            if let address = info["pin"], let pin = URL(string: address), NavigationPolicy.isPinterestContent(pin) {
+                actions.addAction(UIAlertAction(title: "Share pin", style: .default) { [weak self] _ in
+                    self?.presentShareItems([pin], anchor: point)
+                })
+            }
+            actions.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            actions.popoverPresentationController?.sourceView = self.webView
+            actions.popoverPresentationController?.sourceRect = CGRect(origin: point, size: CGSize(width: 1, height: 1))
+            self.present(actions, animated: true)
+        }
+    }
+    private func startImageDownload(_ url: URL) {
+        guard activeImageDownload == nil, !startingImageDownload else {
+            showImageDownloadError("An image is already downloading. You can cancel it before starting another.")
+            return
+        }
+        startingImageDownload = true
+        webView.startDownload(using: URLRequest(url: url)) { [weak self] download in
+            guard let self else { download.cancel { _ in }; return }
+            self.startingImageDownload = false
+            self.trackImageDownload(download)
+        }
+    }
+    private func trackImageDownload(_ download: WKDownload) {
+        guard activeImageDownload == nil else { download.cancel { _ in }; return }
+        activeImageDownload = download
+        download.delegate = self
+        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+        panel.layer.cornerRadius = 16
+        panel.clipsToBounds = true
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        let title = UILabel()
+        title.text = "Downloading image…"
+        title.font = .preferredFont(forTextStyle: .subheadline)
+        title.adjustsFontForContentSizeCategory = true
+        downloadProgress.observedProgress = download.progress
+        downloadProgress.accessibilityLabel = "Image download progress"
+        let text = UIStackView(arrangedSubviews: [title, downloadProgress])
+        text.axis = .vertical
+        text.spacing = 8
+        let cancel = UIButton(type: .system)
+        cancel.setTitle("Cancel", for: .normal)
+        cancel.addTarget(self, action: #selector(cancelImageDownload), for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [text, cancel])
+        stack.spacing = 16
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        panel.contentView.addSubview(stack)
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: panel.contentView.topAnchor, constant: 12),
+            stack.bottomAnchor.constraint(equalTo: panel.contentView.bottomAnchor, constant: -12),
+            stack.leadingAnchor.constraint(equalTo: panel.contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: panel.contentView.trailingAnchor, constant: -16)
+        ])
+        downloadPanel = panel
+        UIAccessibility.post(notification: .announcement, argument: "Downloading image")
+    }
+    @objc private func cancelImageDownload() {
+        guard let download = activeImageDownload else { return }
+        download.cancel { [weak self] _ in
+            self?.finishImageDownload(download)
+            if let file = self?.imageDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            }
+        }
+    }
+    private func finishImageDownload(_ download: WKDownload) {
+        guard activeImageDownload === download else { return }
+        activeImageDownload = nil
+        downloadProgress.observedProgress = nil
+        downloadPanel?.removeFromSuperview()
+        downloadPanel = nil
+    }
+    private func presentShareItems(_ items: [Any], anchor: CGPoint? = nil, completion: UIActivityViewController.CompletionWithItemsHandler? = nil) {
+        let share = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        let point = anchor ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        share.popoverPresentationController?.sourceRect = CGRect(origin: point, size: CGSize(width: 1, height: 1))
+        share.completionWithItemsHandler = completion
+        if presentedViewController == nil { present(share, animated: true) }
+        else { presentedViewController?.dismiss(animated: true) { [weak self] in self?.present(share, animated: true) } }
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "continueInBrowser" {
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame,
+                  origin.protocol == "https", origin.port == 0 || origin.port == 443,
+                  NavigationPolicy.pinterestHosts.contains(origin.host.lowercased()),
+                  (message.body as? String) == "continueInBrowser" else { return }
+            webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/")!))
+            return
+        }
         guard message.name == "filterDebug" else { return }
         print("[PinterestClean filter-debug] \(message.body)")
     }
-    private func installProtection() {
+    private func installProtection(updateActiveDocument: Bool = true) {
         guard webView != nil else { return }
+        presentationGeneration += 1
+        chrome.minimumContentGeneration = presentationGeneration
+        if !pageHasContent { presentationReady = false }
         let controller = webView.configuration.userContentController
         controller.removeAllContentRuleLists()
         controller.removeAllUserScripts()
         if filtersEnabled, let list = filters.list { controller.add(list) }
-        let script = filters.userScript(enabled: filtersEnabled)
+        let script = filters.userScript(enabled: filtersEnabled, nativeGeneration: presentationGeneration)
+        presentationScript = script
         controller.addUserScript(script)
-        // Update the active document in the same isolated world without reloading
-        // an in-progress pin, form, or authentication opener.
-        webView.evaluateJavaScript(script.source, in: nil, in: .world(name: "PinterestCleanPresentation")) { _ in }
+        // While provisional, the active document is still the previous page.
+        // Stage the next-document script without tagging that old page with
+        // the new generation. Stable-document filter updates remain live.
+        if updateActiveDocument, chrome.canUpdateActiveDocument { updateActivePresentation() }
+    }
+    private func updateActivePresentation() {
+        guard chrome.canUpdateActiveDocument, let script = presentationScript else { return }
+        let source = script.source + "\nwindow.__pinterestCleanReportChrome?.();"
+        webView.evaluateJavaScript(source, in: nil, in: .world(name: "PinterestCleanPresentation")) { _ in }
+    }
+    private func bindCommittedPresentation(navigationEpoch: Int) {
+        guard let script = presentationScript else { return }
+        // didCommit makes this the new document. Reading an identity generated
+        // inside its isolated world distinguishes even same-URL reloads; live
+        // configuration evaluation never changes that identity.
+        let source = script.source + "\nwindow.__pinterestCleanDocumentID;"
+        webView.evaluateJavaScript(source, in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
+            guard let self, case .success(let value) = result, let documentID = value as? String,
+                  chrome.bindDocument(documentID, navigation: navigationEpoch) else { return }
+            // Configuration may have changed while binding was in flight.
+            // Apply the latest one, then replay this document's palette so an
+            // early readiness callback is neither borrowed nor lost.
+            updateActivePresentation()
+        }
     }
     private func configureRecovery() {
         recovery.axis = .vertical
@@ -140,8 +491,13 @@ import WebKit
     }
     @objc private func reload() {
         recovery.isHidden = true
+        pageHasContent = false
+        pageFinished = false
+        presentationReady = false
+        chrome.setContentVisible(false)
+        beginPageLoading()
         webView.isHidden = false
-        if webView.url == nil { webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/login/")!)) }
+        if webView.url == nil { webView.load(URLRequest(url: initialPinterestURL)) }
         else { webView.reload() }
     }
     @objc private func showSettings() {
@@ -184,6 +540,12 @@ import WebKit
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if NavigationPolicy.isImageDownloadURL(url),
+           action.sourceFrame.isMainFrame,
+           action.sourceFrame.request.url.map(NavigationPolicy.isPinterest) == true,
+           action.shouldPerformDownload || action.navigationType == .linkActivated {
+            decisionHandler(.download); return
+        }
         if NavigationPolicy.allowsPinterestFrame(url, isMainFrame: action.targetFrame?.isMainFrame ?? true, topLevelURL: webView.url) {
             decisionHandler(.allow); return
         }
@@ -202,8 +564,69 @@ import WebKit
         if mainFrame, action.navigationType == .linkActivated { showBlockedLink() }
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if response.isForMainFrame, let url = response.response.url,
+           webView.url.map(NavigationPolicy.isPinterest) == true,
+           NavigationPolicy.isImageDownloadResponse(url, mimeType: response.response.mimeType) {
+            decisionHandler(.download); return
+        }
         guard response.canShowMIMEType, let url = response.response.url, NavigationPolicy.allowsPinterestFrame(url, isMainFrame: response.isForMainFrame, topLevelURL: webView.url) else { decisionHandler(.cancel); return }
         decisionHandler(.allow)
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        trackImageDownload(download)
+    }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        trackImageDownload(download)
+    }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        guard let url = response.url,
+              NavigationPolicy.isImageDownloadResponse(url, mimeType: response.mimeType) else {
+            completionHandler(nil)
+            finishImageDownload(download)
+            showImageDownloadError("Pinterest returned an unsupported image download.")
+            return
+        }
+        do {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PinterestImage-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let filename = (suggestedFilename as NSString).lastPathComponent
+            let destination = directory.appendingPathComponent(filename.isEmpty ? "Pinterest-image" : filename)
+            imageDownloads[ObjectIdentifier(download)] = destination
+            completionHandler(destination)
+        } catch {
+            completionHandler(nil)
+            finishImageDownload(download)
+            showImageDownloadError(error.localizedDescription)
+        }
+    }
+    func download(_ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void) {
+        decisionHandler(request.url.map(NavigationPolicy.isImageDownloadURL) == true ? .allow : .cancel)
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        finishImageDownload(download)
+        guard let file = imageDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        guard UIImage(contentsOfFile: file.path) != nil else {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            showImageDownloadError("The downloaded file could not be opened as an image.")
+            return
+        }
+        presentShareItems([file]) { [weak self] _, _, _, error in
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            if let error { self?.showImageDownloadError(error.localizedDescription) }
+        }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        finishImageDownload(download)
+        if let file = imageDownloads.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        if (error as NSError).code != NSURLErrorCancelled { showImageDownloadError(error.localizedDescription) }
+    }
+    private func showImageDownloadError(_ message: String) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Image couldn’t download", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) { completionHandler(nil) }
     private func showBlockedLink() {
@@ -256,11 +679,32 @@ import WebKit
         return nil
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if webView.url == nil { spinner.startAnimating() }
-        recovery.isHidden = true
+        presentationNavigation = navigation
+        presentationNavigationEpoch = chrome.beginDocumentNavigation()
+        pageFinished = false
+        presentationReady = false
+        pageHasContent = false
+        chrome.setContentVisible(false)
+        installProtection(updateActiveDocument: false)
+        beginPageLoading(message: recoveringRenderer ? "Restoring Pinterest…" : "Opening Pinterest…")
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard navigation === presentationNavigation, chrome.commitDocumentNavigation(presentationNavigationEpoch) else { return }
+        bindCommittedPresentation(navigationEpoch: presentationNavigationEpoch)
+        (webView as? PinterestWebView)?.lockZoom()
+        recordLaunchMetric("firstCommitSeconds")
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        spinner.stopAnimating(); recovery.isHidden = true
+        guard navigation === presentationNavigation else { return }
+        (webView as? PinterestWebView)?.lockZoom()
+        pageFinished = true
+        chrome.finishDocumentNavigation(presentationNavigationEpoch)
+        if webView.url.map(NavigationPolicy.isPinterestContent) == true {
+            UserDefaults.standard.set(true, forKey: "hasLoadedPinterestContent")
+        }
+        recordLaunchMetric("firstFinishSeconds")
+        loadingLabel.text = "Preparing Pinterest…"
+        revealContentIfReady()
         if CommandLine.arguments.contains("-PinterestFeedDump") { scheduleLiveFeedDump() }
     }
     private func scheduleLiveFeedDump() {
@@ -271,6 +715,157 @@ import WebKit
             self?.dumpLiveFeed()
         }
     }
+    #if DEBUG
+    private func runImageVisibilityProbe() {
+        guard !imageVisibilityProbeStarted else { return }
+        imageVisibilityProbeStarted = true
+        let script = """
+        const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+        const frames = count => new Promise(resolve => {
+          const next = remaining => remaining > 0 ? requestAnimationFrame(() => next(remaining - 1)) : resolve();
+          next(count);
+        });
+        const visible = rect => rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
+        const near = rect => rect.width > 0 && rect.height > 0 && rect.bottom > -innerHeight && rect.top < innerHeight * 2;
+        const adMarker = card => {
+          const values = [card.getAttribute('aria-label'), card.getAttribute('data-test-id'), card.getAttribute('data-testid'), card.getAttribute('data-ad'), card.getAttribute('data-promoted')].filter(Boolean).join(' ');
+          if (/sponsored|promoted|advertis|إعلان|広告/i.test(values)) return true;
+          if (card.querySelector('[data-test-id*="promoted" i], [data-testid*="promoted" i], [data-ad], [data-promoted]')) return true;
+          const footer = card.querySelector('[data-test-id="pinrep-footer"], [data-test-id="related-pins-name"]');
+          return !!footer && /sponsored|promoted|إعلان|広告/i.test(footer.textContent || '');
+        };
+        const sample = label => {
+          const cards = [...document.querySelectorAll('[data-grid-item="true"]')];
+          let visibleBlankImages = 0;
+          let visibleUnrenderedImages = 0;
+          let blankMediaCards = 0;
+          let hiddenOrganicCards = 0;
+          const observations = [];
+          cards.forEach((card, cardIndex) => {
+            const rect = card.getBoundingClientRect();
+            if (!near(rect)) return;
+            const style = getComputedStyle(card);
+            const hidden = card.getAttribute('data-pinterest-clean-hidden') === 'true' || style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0;
+            const organic = !adMarker(card);
+            const cardVisible = visible(rect);
+            if (hidden && organic) hiddenOrganicCards++;
+            const identity = card.getAttribute('data-item-index') || card.getAttribute('data-index') || card.getAttribute('data-test-pin-id') || card.querySelector('[data-test-pin-id]')?.getAttribute('data-test-pin-id') || `mounted-${cardIndex}`;
+            const state = [];
+            let renderedMedia = false;
+            let mediaInViewportRange = false;
+            card.querySelectorAll('img').forEach((image, imageIndex) => {
+              const imageRect = image.getBoundingClientRect();
+              const imageStyle = getComputedStyle(image);
+              const imageVisible = visible(imageRect) && imageStyle.display !== 'none' && imageStyle.visibility !== 'hidden' && Number(imageStyle.opacity) > 0;
+              if (imageRect.bottom >= 0 && imageRect.top <= innerHeight) mediaInViewportRange = true;
+              const blank = imageVisible && (!image.complete || image.naturalWidth <= 0 || !(image.currentSrc || image.src));
+              const unrendered = cardVisible && organic && !hidden && !!(image.currentSrc || image.src)
+                && (!image.complete || image.naturalWidth <= 0 || imageRect.width <= 0 || imageRect.height <= 0);
+              if (imageVisible && image.complete && image.naturalWidth > 0) renderedMedia = true;
+              if (blank || unrendered) visibleBlankImages++;
+              if (unrendered) visibleUnrenderedImages++;
+              state.push({
+                visible: imageVisible,
+                blank,
+                unrendered,
+                complete: image.complete,
+                naturalWidth: image.naturalWidth,
+                hasSource: !!(image.currentSrc || image.src),
+                hasSrcAttribute: image.hasAttribute('src'),
+                hasSrcset: image.hasAttribute('srcset'),
+                loading: image.loading || '',
+                fetchPriority: image.fetchPriority || '',
+                cssVisibility: typeof image.checkVisibility === 'function' ? image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : imageStyle.visibility !== 'hidden',
+                resourceEntries: (performance.getEntriesByName(image.currentSrc || image.src || '').length),
+                top: Math.round(imageRect.top),
+                bottom: Math.round(imageRect.bottom)
+              });
+            });
+            if (cardVisible && organic && !hidden && card.querySelector('img') && mediaInViewportRange && !renderedMedia && rect.height > 100
+              && !card.querySelector('video, canvas')) blankMediaCards++;
+            observations.push({
+              identity,
+              hidden,
+              organic,
+              managed: card.getAttribute('data-pinterest-clean-masonry') === 'true',
+              transform: card.style.transform,
+              top: Math.round(rect.top),
+              bottom: Math.round(rect.bottom),
+              images: state
+            });
+          });
+          return { label, scrollY: Math.round(document.scrollingElement?.scrollTop || scrollY), visibleBlankImages, visibleUnrenderedImages, blankMediaCards, hiddenOrganicCards, observations };
+        };
+        const root = document.scrollingElement;
+        const step = Math.max(1, Math.floor(innerHeight * 0.8));
+        const samples = [];
+        let capturedFiveSecondHold = false;
+        const down = [0];
+        for (let index = 0; index < 16; index++) {
+          const maximum = Math.max(0, root.scrollHeight - innerHeight);
+          const target = Math.min(maximum, (down[down.length - 1] || 0) + step);
+          if (target <= down[down.length - 1] && index > 0) {
+            await sleep(450);
+            if (root.scrollHeight - innerHeight <= target) break;
+            continue;
+          }
+          down.push(target);
+          root.scrollTo({ top: target, behavior: 'instant' });
+          await frames(1);
+          samples.push(sample(`down-${index}`));
+          await sleep(140);
+          await frames(2);
+          samples.push(sample(`down-${index}-settled`));
+          if (!capturedFiveSecondHold && samples[samples.length - 1].blankMediaCards > 0) {
+            capturedFiveSecondHold = true;
+            await sleep(5000);
+            await frames(2);
+            samples.push(sample(`down-${index}-hold-5s`));
+          }
+        }
+        for (let index = down.length - 2; index >= 0; index--) {
+          root.scrollTo({ top: down[index], behavior: 'instant' });
+          await frames(1);
+          samples.push(sample(`up-${index}`));
+          await sleep(140);
+          await frames(2);
+          samples.push(sample(`up-${index}-settled`));
+          if (!capturedFiveSecondHold && samples[samples.length - 1].blankMediaCards > 0) {
+            capturedFiveSecondHold = true;
+            await sleep(5000);
+            await frames(2);
+            samples.push(sample(`up-${index}-hold-5s`));
+          }
+        }
+        root.scrollTo({ top: 0, behavior: 'instant' });
+        await frames(2);
+        const fiveSecondSamples = samples.filter(value => value.label.includes('hold-5s'));
+        const stuckImages = fiveSecondSamples.reduce((sum, value) => sum + value.visibleUnrenderedImages, 0);
+        return {
+          url: location.href,
+          viewport: { width: innerWidth, height: innerHeight },
+          samples,
+          summary: {
+            visibleBlankImages: samples.reduce((sum, value) => sum + value.visibleBlankImages, 0),
+            visibleUnrenderedImages: samples.reduce((sum, value) => sum + value.visibleUnrenderedImages, 0),
+            blankMediaCards: samples.reduce((sum, value) => sum + value.blankMediaCards, 0),
+            hiddenOrganicCards: samples.reduce((sum, value) => sum + value.hiddenOrganicCards, 0),
+            stuckImages,
+            fiveSecondBlankCards: fiveSecondSamples.reduce((sum, value) => sum + value.blankMediaCards, 0)
+          }
+        };
+        """
+        Task { [weak self] in
+            guard let self,
+                  let value = try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .world(name: "PinterestCleanPresentation")),
+                  JSONSerialization.isValidJSONObject(value),
+                  let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else { return }
+            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PinterestClean", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? data.write(to: directory.appendingPathComponent("image-visibility.json"), options: .atomic)
+        }
+    }
+    #endif
     private func dumpLiveFeed() {
         let script = """
         (() => {
@@ -282,7 +877,21 @@ import WebKit
             footerText: card.querySelector('[data-test-id=\\\"pinrep-footer\\\"]')?.textContent?.replace(/\\s+/g, ' ').trim().slice(0, 300) || null,
             footerLinks: [...card.querySelectorAll('[data-test-id=\\\"pinrep-footer\\\"] a')].map(a => ({rel: a.getAttribute('rel'), href: a.getAttribute('href'), text: (a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200)}))
           }));
-          return JSON.stringify({url: location.href, title: document.title, cardCount: cards.length, cards, debug: window.__pinterestCleanFilterDebug || null, html: document.documentElement.outerHTML});
+          const snapshot = document.documentElement.cloneNode(true);
+          snapshot.querySelectorAll('script,input[type=hidden]').forEach(node => node.remove());
+          snapshot.querySelectorAll('*').forEach(node => {
+            for (const attribute of [...node.attributes]) {
+              if (/^on/i.test(attribute.name) || /nonce|token|credential|password/i.test(attribute.name) || attribute.name === 'value') node.removeAttribute(attribute.name);
+            }
+            if (node.tagName === 'TEXTAREA') node.textContent = '';
+          });
+          const heroes = [...document.querySelectorAll('[data-test-id="carousel-bubble-wrapper-slp_immersive_header"]')];
+          const suggestions = [...document.querySelectorAll('[data-test-id="search-story-suggestions-container"]')].filter(node => !node.querySelector('[data-test-id="carousel-bubble-wrapper-slp_immersive_header"]'));
+          const visibleSuggestions = suggestions.filter(node => node.getClientRects().length);
+          const searchInput = document.querySelector('[data-test-id="search-input"]');
+          const searchHeader = searchInput?.closest('[data-test-id="header"]');
+          const searchPresentation = {heroCount: heroes.length, visibleHeroes: heroes.filter(node => node.getClientRects().length).length, visibleSuggestionRows: visibleSuggestions.length, searchInputVisible: !!searchInput?.getClientRects().length, headerOverlap: searchHeader && visibleSuggestions.length ? Math.max(0, searchHeader.getBoundingClientRect().bottom - visibleSuggestions[0].getBoundingClientRect().top) : 0};
+          return JSON.stringify({url: location.href, title: document.title, cardCount: cards.length, cards, debug: window.__pinterestCleanFilterDebug || null, searchPresentation, html: snapshot.outerHTML});
         })()
         """
         webView.evaluateJavaScript(script, in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
@@ -302,11 +911,23 @@ import WebKit
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageHasContent = false
+        pageFinished = false
+        presentationReady = false
+        chrome.setContentVisible(false)
+        recoveringRenderer = true
+        beginPageLoading(message: "Restoring Pinterest…")
+        webView.reload()
+    }
     private func showLoadError(_ error: Error) {
-        spinner.stopAnimating()
         let nsError = error as NSError
-        guard nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) else { return }
+        guard nsError.code != NSURLErrorCancelled, !(nsError.domain == "WebKitErrorDomain" && nsError.code == 102) else {
+            if pageHasContent && !webView.isLoading { finishPageLoading() }
+            return
+        }
+        finishPageLoading()
+        pageHasContent = false
         errorLabel.text = "Pinterest couldn’t load.\n\n" + error.localizedDescription
         recovery.isHidden = false
         webView.isHidden = true

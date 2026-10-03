@@ -15,11 +15,14 @@ and Temu; no advertiser-specific rule was added.
 The runtime also covers the older `pinrep-footer` linked shape, generic
 promoted/accessibility markers, dynamic insertion, virtualized reuse, and
 positioned masonry reflow after hidden cards. The Pinterest app-install prompt
-(`Woohoo! You're ready to go.`) is hidden from the embedded page.
+is never hidden; its exact Woohoo sheet instead continues to Pinterest home
+through native navigation, so presentation filtering
+cannot hide a shared login container.
 
 Focused WebKit regression: 35/35 checks passed. The suite includes the exact
-`related-pins-name` structure, linked sponsored footer cards, the app-install
-sheet, dynamic/virtualized card reuse, and masonry-gap collapse. A fresh Debug
+`related-pins-name` structure, linked sponsored footer cards, the unfiltered
+app-install sheet with its automatic Continue in browser action,
+dynamic/virtualized card reuse, and masonry-gap collapse. A fresh Debug
 simulator build/install/launch also succeeded.
 
 The live-feed harness is the authoritative app-level evidence. Chrome DOM
@@ -117,7 +120,7 @@ this SDK. The user's pasted report confirmed the same failure.
 Fix: AppDelegate supplies the scene configuration; SceneDelegate owns the
 UIWindow initialized with its UIWindowScene; Info.plist declares that scene and
 delegate. Single-scene behavior and the existing persistent WebKit store remain.
-The exact display name is `pintereset`; the icon is a byte-identical copy of the
+The exact display name is `Pinterest`; the icon is a byte-identical copy of the
 user's opaque 1024px Pinterest PNG. Both compiled simulator/device bundles have
 that name, AppIcon and the resolved SceneDelegate class.
 
@@ -176,3 +179,163 @@ support remains dependent on the site/provider.
 Cosmetic filtering is best-effort as upstream selectors and Pinterest DOM change.
 The unsigned IPA cannot install on an iPhone until it is signed. No physical-device
 install, App Store submission or remote Git publication was performed.
+# Version 1.0.4 (6) — ad removal and masonry stabilization
+
+Reflow now tracks each cell's latest Pinterest transform, groups offsets by
+grid and column, and preserves virtualized list height rather than shrinking
+it to the currently mounted cells. Changed card heights and image loads trigger
+a rescan; unchanged transforms are not rewritten. The visible pin remains
+anchored when an ad above the viewport is removed. Inner cosmetic matches hide
+their containing grid cell, and disabling filtering restores generic ads and
+the latest Pinterest positions.
+
+Verification on 2 October 2026: Foundation policy/parser 82/82; real macOS
+WebKit 54/54. The WebKit suite covers grid isolation, column isolation, stale
+baseline replacement, repeated rescans, organic reuse, ad-height changes,
+viewport anchoring, offscreen list extent, and filter-off restoration.
+Physical-device scrolling remains to be checked.
+# Version 1.0.4 (7) — startup, loading and rendering performance
+
+The first WebView request starts before asynchronous filter preparation.
+Cached/bundled cosmetics are available immediately, compiled rule lists use
+content-addressed cache identities, and maintained-list parsing runs in a
+utility task away from the main actor. Returning content sessions start at
+Pinterest home. Online refresh waits for the initial page to settle.
+
+The native shell has initial, slow-load/retry, navigation-progress and
+renderer-restoring states. Native tint transitions use the display's maximum
+supported frame-rate hint and the high-refresh iPhone opt-in, with Reduce
+Motion honored. WebKit controls webpage rendering; physical 120 Hz delivery
+has not been measured.
+
+DOM mutations coalesce into frame-aligned scans after scroll idle. Color
+conversion is cached and recurring per-scan logging/marker dumps are removed.
+In the WebKit scroll regression, scans remained at 31 during continuous events,
+advanced to 32 after idle, then stopped. All 61 WebKit checks and 82 core
+policy/parser checks passed; simulator Debug and iPhone Release builds passed.
+
+Two simulator runs survived 12 seconds. Controller-relative measurements:
+first request 0.091/0.104 seconds, native appearance 0.219/0.244 seconds,
+filter readiness 0.249/0.259 seconds, first commit 1.463/1.580 seconds,
+first finish 5.092/5.026 seconds. These are current-run measurements, not a
+before/after benchmark or a physical-device frame-rate result. Artifacts are
+under `outputs/performance-1.0.4-7/`.
+
+# Version 1.0.4 (9) — theme continuity and prepaint masonry
+
+Each requested task is tracked separately below.
+
+1. **Follow the current or last Pinterest theme.** The isolated presentation
+   script now reports the composed page background independently from the top
+   and bottom edge colours. The native controller saves only validated RGB
+   palettes after a stable visible handoff. Scene creation, the root view,
+   WebView, under-page surface, scroll view and safe-area fills restore that
+   page colour before the first request.
+2. **Show an actual Pinterest-style splash until fully ready.** The system
+   launch storyboard and the app-owned continuation use the same centered
+   Pinterest mark. The continuation is mark-only during normal loading; status,
+   activity and retry controls appear only after 12 seconds. The WebView remains
+   hidden until page completion, filters are prepared, visible images settle,
+   app-conversion sheets are gone and layout reports stable for two frames.
+3. **Remove launch container/theme gaps.** While content is hidden, both native
+   safe areas are painted with the same saved page colour, without tint
+   interpolation. The next live palette is buffered and applied atomically when
+   the settled document is revealed.
+4. **Remove masonry gaps before display.** Hidden grid cells are classified in
+   the mutation fast lane and each list/column is packed before the next painted
+   frame. The algorithm keeps the current virtualized scroll origin and list
+   height, preserves the visible anchor, handles recycled cells and changed
+   image heights, and disables transitions only on managed masonry wrappers.
+5. **Prevent app-conversion and search-page promotional gaps.** Dedicated
+   app-upsell structures are removed before readiness. The captured immersive
+   search hero is removed by structure while ordinary suggested-search rows and
+   the search field remain, with header spacing restored when filtering is off.
+
+The independent product-owner review found a same-URL reload race in the first
+implementation: filter generation did not identify the document, so an old
+page could theoretically lend readiness to its replacement. Technical support
+added an immutable isolated-world document identity and a navigation/commit
+gate. Provisional navigation invalidates the old binding without evaluating
+new configuration into the old page; only the newly committed document can
+bind, finish and satisfy its own settled handshake. Deterministic tests cover
+late old-page readiness before/after a generation change, overlapping
+navigations and a replacement document finishing while still unsettled.
+
+Final verification on 3 October 2026: Foundation 111/111; macOS WebKit 76/76;
+native simulator fixture 33/33; final Debug simulator build succeeded. A fresh
+logged-in live Pinterest feed reported 11 mounted cards, 3 hidden sponsored
+cards, `gridGapCount: 0` and `ready: true`. The early capture and UX launch
+recording show a uniform mark-only splash; simulator launch-transition dimming
+affects the entire surface together and is not a container mismatch. In the
+post-review 15-second launch, request/native/filter times were
+0.084/0.203/0.227 seconds, page commit/finish were 2.446/10.071 seconds, and
+filtered presentation readiness was 11.042 seconds. Evidence is in
+`outputs/theme-ready-1.0.4-9/` and `outputs/ux-quality-check/`.
+
+The final unsigned iPhone Release build succeeded for arm64 and was packaged as
+`PinterestClean-unsigned.ipa`, version 1.0.4 build 9. ZIP integrity passed; the
+payload contains the compiled `LaunchScreen.storyboardc`, has no `_CodeSignature`
+or embedded provisioning profile, and contains no macOS resource-fork metadata.
+SHA-256: `57d29281926fdfc9722e75575bcecd2452c9ba984da12e324cc8c91528717783`.
+It still requires valid signing/provisioning before physical-device installation.
+
+# Version 1.0.4 (10) — immediate top repack and stable status theme
+
+Returning from a virtualized mid-feed window to the top now schedules one
+lightweight masonry reflow on the next frame. It reuses the existing measured
+cells and does not invoke the deferred full rule scan, removing the visible
+pause before the leading columns repack. Continuous scrolling still avoids
+full DOM scans, and scroll-position anchoring remains intact away from the top.
+
+Scroll events no longer request page-edge colour sampling. The native status
+area and status-bar foreground now follow the validated Pinterest page/app
+theme only, so feed imagery and headers moving beneath it cannot retint it.
+The bottom safe-area colour remains independently derived from Pinterest's
+footer when content is visible.
+
+Regression verification on 3 October 2026: the new WebKit test failed before
+the implementation because the retained virtualized origin remained at 41 px
+after returning to the top, then passed with a 0 px packed origin before the
+next sampled paint. The scroll-listener regression confirms it cannot schedule
+native chrome resampling. Native theme tests failed 3 status-theme assertions
+before the change and passed all 33 checks afterward. The complete WebKit suite
+passes 78/78.
+
+Foundation checks pass 111/111. The Debug simulator build succeeded and
+survived the 15-second launch check; request/native/filter readiness occurred at
+0.088/0.219/0.246 seconds, commit/finish at 1.312/4.973 seconds, and settled
+presentation at 5.865 seconds. The fresh logged-in feed contained 10 mounted
+cards with 3 sponsored cards hidden, `gridGapCount: 0`, and `ready: true`.
+
+The final unsigned arm64 Release IPA is version 1.0.4 build 10. ZIP integrity,
+compiled launch storyboard, source-matching `native.js`, absence of signing and
+provisioning files, and absence of macOS resource-fork metadata were verified.
+SHA-256: `20d233c8e10a92c175dfa9a200f9f425c2752a28eff7396684218e52cb08a6a7`.
+
+# Version 1.0.4 (11) — post-masonry image visibility
+
+The reproducible failure occurred when masonry moved an offscreen card into the
+visible viewport after Pinterest had already processed that scroll event. The
+card became visible, but Pinterest's lazy loader did not assign or request its
+image until a later user scroll. A deterministic WebKit fixture reproduced this
+ordering: the card packed from 900 px to 0 px while its image remained unloaded.
+
+Masonry now emits one frame-coalesced post-layout visibility notification after
+it changes card transforms or restores/hides a recycled cell. Pinterest retains
+ownership of lazy source assignment; the notification simply lets its own
+visibility observers reevaluate the final geometry. Any already-visible lazy
+image is promoted to eager loading, and decoded loaded images are requested for
+presentation. Synthetic visibility events are excluded from PinterestClean's
+own scroll work, preventing scan or repack loops.
+
+The WebKit regression failed before the change and passes afterward without a
+second user scroll. The full WebKit suite passes 80/80. A DEBUG simulator
+visibility harness now performs repeated down/up traversal, records video and a
+final screenshot, and captures card/image layout, load, hidden, and resource
+state. Its final 53-sample logged-in run reported zero images or organic cards
+still blank, stuck, or wrongly hidden after the five-second hold.
+
+The unsigned arm64 Release IPA is version 1.0.4 build 11. ZIP integrity,
+source-matching `native.js`, launch storyboard inclusion, and absence of signing,
+provisioning, and macOS metadata were verified. SHA-256:
+`2ba3ada565450c4b192c6540df1e39a6cddcc55269bc55da07c8e5bb4ff214ae`.
