@@ -49,13 +49,16 @@
     /* Inhalt reicht unter die Statusleiste; obere fixierte Leiste wird um die Safe Area nach unten gesetzt. */
     html[data-pinterest-clean-edge="true"] { padding-top: env(safe-area-inset-top, 0px) !important; box-sizing: border-box; }
     [data-pinterest-clean-top-bar="true"] {
-      top: var(--pc-safe-top, env(safe-area-inset-top, 0px)) !important;
+      top: var(--pc-top-shift, 0px) !important;
       clip-path: inset(var(--pc-clip, 0px) 0 0 0) !important;
+      background: rgba(255, 255, 255, 0.62) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(160%) !important; backdrop-filter: blur(18px) saturate(160%) !important;
     }
+    [data-pinterest-clean-top-bar="true"] > div, [data-pinterest-clean-top-bar="true"] > div > div { background-color: transparent !important; }
     [data-pinterest-clean-top-bar-hidden="true"] { visibility: hidden !important; }
     /* Merken-Auswahl ("Auf Pinnwand merken"): bildschirmfüllendes Overlay, unterhalb der Dynamic Island als Glas-Fläche. */
     [data-pinterest-clean-overlay="true"] {
-      top: var(--pc-safe-top, 0px) !important;
+      top: var(--pc-top-shift, 0px) !important;
       height: calc(100% - var(--pc-safe-top, 0px)) !important; max-height: calc(100% - var(--pc-safe-top, 0px)) !important;
       border-radius: 28px 28px 0 0 !important; overflow: hidden !important;
       background: rgba(255, 255, 255, 0.58) !important;
@@ -96,6 +99,7 @@
     [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
     html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
+      [data-pinterest-clean-top-bar="true"] { background: rgba(28, 28, 30, 0.62) !important; }
       [data-pinterest-clean-overlay="true"] { background: rgba(28, 28, 30, 0.58) !important; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important; }
       [data-pinterest-clean-toast="true"] {
         background: rgba(28, 28, 30, 0.46) !important; border-color: rgba(255, 255, 255, 0.18) !important;
@@ -117,7 +121,7 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-overlay="true"] {
+      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-overlay="true"], [data-pinterest-clean-top-bar="true"] {
         background: Canvas !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       }
       [data-pinterest-clean-glass-bar="true"] {
@@ -907,6 +911,13 @@
     return value >= 0 ? value : 34;
   }
   let lastTapAt = 0, saveTapAt = 0;
+  // Versatz, den native.js-Kopfzeilen brauchen (0 in Ruhe, bis zur Safe Area beim Scrollen), siehe pushTopShift.
+  function topShift() {
+    const value = parseFloat(document.documentElement.style.getPropertyValue('--pc-top-shift'));
+    return value >= 0 ? value : 0;
+  }
+  // Bildschirm-y = Client-y + screenOffset(): Der Layout-Ursprung liegt in Ruhe unter der Dynamic Island.
+  function screenOffset() { return Math.max(0, topInset() - topShift()); }
   function topInset() {
     const value = parseFloat(document.documentElement.style.getPropertyValue('--pc-safe-top'));
     return value > 0 ? value : safeTopInset();
@@ -948,15 +959,16 @@
     // Markierte Leisten: Ist eine Leiste (z. B. die Kategorien) weggeschoben, darf sie nicht in den Bereich
     // der Dynamic Island hineinragen. Dort soll nur der Blur des Feeds zu sehen sein.
     let moving = false;
+    const shift = topShift();
     document.querySelectorAll('[' + TOP_BAR_ATTR + ']').forEach(el => {
       const box = el.getBoundingClientRect();
       const hidden = el.hasAttribute('data-pinterest-clean-top-bar-hidden');
-      const nowHidden = box.height < 1 || box.bottom <= inset + 2;
+      const nowHidden = box.height < 1 || box.bottom <= shift + 2;
       if (nowHidden && !hidden) el.setAttribute('data-pinterest-clean-top-bar-hidden', 'true');
       else if (!nowHidden && hidden) el.removeAttribute('data-pinterest-clean-top-bar-hidden');
-      const clip = Math.max(0, Math.min(box.height, inset - box.top));
+      const clip = Math.max(0, Math.min(box.height, shift - box.top));
       if (clip > 0.5 || el.style.getPropertyValue('--pc-clip')) el.style.setProperty('--pc-clip', Math.round(clip) + 'px');
-      if (box.top < inset - 1 && box.bottom > inset + 2) moving = true;
+      if (box.top < shift - 1 && box.bottom > shift + 2) moving = true;
     });
     // Läuft Pinterests Ein-/Ausblend-Animation gerade, schnell erneut prüfen.
     if (moving) setTimeout(scheduleTopBars, 40);
@@ -1100,6 +1112,7 @@
   const TOAST_SELECTOR = '[data-test-id*="toast" i], [data-test-id*="snackbar" i], [role="alert"], [role="status"]';
   const TOAST_ATTR = 'data-pinterest-clean-toast';
   const TOAST_HOST_ATTR = 'data-pinterest-clean-toast-host';
+  const SAVED_TEXT = /gemerkt|gespeichert|\bsaved\b|сохранен|сохранён|sauvegard|guardado|salvato/i;
   const IGNORE_OVERLAY = '[' + GLASS_BAR + '], [data-pinterest-clean-sheet-panel], [data-pinterest-clean-top-bar], [role="dialog"], [aria-modal="true"], dialog';
   function releaseToast(host) {
     host.removeAttribute(TOAST_HOST_ATTR);
@@ -1129,7 +1142,7 @@
   }
   // Hinweis über die native Leiste heben: per "translate" (verändert Pinterests eigenes transform nicht).
   function liftToast(host) {
-    const target = layoutHeight() - bottomInset() - 2 - 64 - 14;
+    const target = layoutHeight() - screenOffset() - bottomInset() - 2 - 64 - 14;
     const current = host.__pcShift || 0;
     const box = host.getBoundingClientRect();
     const natural = box.bottom + current;
@@ -1159,24 +1172,24 @@
         candidates.push(outermostFixed(el) || el);
       }
     } catch (_) {}
-    // b) Punkt-Test im unteren Bereich kurz nach einem Tippen: ein fixiertes Element mit Text ist ein Hinweis.
-    if (!candidates.length && performance.now() - lastTapAt < 9000) {
-      outer: for (const fromBottom of [30, 60, 90, 120, 150]) {
-        for (const fraction of [0.5, 0.25, 0.75]) {
-          let hits = [];
-          try { hits = document.elementsFromPoint(innerWidth * fraction, height - fromBottom); } catch (_) {}
-          for (const hit of hits) {
-            if (hit.closest(IGNORE_OVERLAY) || hit.closest('[' + TOAST_HOST_ATTR + ']')) continue;
-            const host = outermostFixed(hit);
-            if (!host || candidates.includes(host)) continue;
-            const text = (host.textContent || '').trim();
-            const box = host.getBoundingClientRect();
-            if (!text || text.length > 160 || box.height > 120 || box.height < 24 || box.width > innerWidth * 0.95) continue;
-            if (host.querySelector('input, textarea, video')) continue;
-            candidates.push(host);
-            break outer;
-          }
+    // b) Text-Suche kurz nach dem Tippen auf Merken: kleine Kapsel im unteren Bereich mit "Gemerkt auf ..." o. ä.
+    if (!candidates.length && performance.now() - saveTapAt < 9000) {
+      const lowest = height - screenOffset() - 220;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node, visited = 0;
+      while ((node = walker.nextNode()) && visited++ < 6000) {
+        const value = node.nodeValue;
+        if (!value || value.length > 100 || !SAVED_TEXT.test(value)) continue;
+        let pill = null;
+        for (let el = node.parentElement, depth = 0; el && el !== document.body && depth < 7; el = el.parentElement, depth++) {
+          const box = el.getBoundingClientRect();
+          if (box.height > 110 || box.width > innerWidth * 0.95) break;
+          if (box.height >= 24 && box.width >= 100) pill = el;
         }
+        if (!pill || pill.closest(IGNORE_OVERLAY) || pill.querySelector('input, textarea, video')) continue;
+        if (pill.getBoundingClientRect().bottom < lowest) continue;
+        candidates.push(pill);
+        break;
       }
     }
     for (const host of candidates) claimToast(host);
@@ -1227,7 +1240,19 @@
         Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height),
         marks, (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)].join(' | '));
     }
-    overlayHistory.push('--- ' + label + ' @' + Math.round(performance.now()) + 'ms layoutH=' + Math.round(layoutHeight()) + '\n' + rows.join('\n'));
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node, found = 0;
+    while ((node = walker.nextNode()) && found < 6) {
+      if (!node.nodeValue || node.nodeValue.length > 100 || !SAVED_TEXT.test(node.nodeValue)) continue;
+      found++;
+      const chain = [];
+      for (let el = node.parentElement, depth = 0; el && el !== document.body && depth < 7; el = el.parentElement, depth++) {
+        const b = el.getBoundingClientRect();
+        chain.push(el.tagName.toLowerCase() + '[' + getComputedStyle(el).position + ' ' + Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height) + ']');
+      }
+      rows.push('TEXT "' + node.nodeValue.trim().slice(0, 40) + '" chain: ' + chain.join(' < '));
+    }
+    overlayHistory.push('--- ' + label + ' shift=' + topShift() + ' @' + Math.round(performance.now()) + 'ms layoutH=' + Math.round(layoutHeight()) + '\n' + rows.join('\n'));
     if (overlayHistory.length > 6) overlayHistory.shift();
   }
   window.__pinterestCleanDump = () => {

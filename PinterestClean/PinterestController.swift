@@ -16,6 +16,7 @@ import WebKit
     private var lastScrollY: CGFloat = 0
     private var scrollTravel: CGFloat = 0
     private var appliedTopInset: CGFloat = 0
+    private var lastTopShift = -1
     private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
     private lazy var splashAnimationSpec: LaunchAnimationSpec? = {
         guard let url = Bundle.main.url(forResource: "launch_screen_animation", withExtension: "json"),
@@ -507,11 +508,23 @@ import WebKit
     }
     /// Meldet die obere Safe Area als CSS-Variable `--pc-safe-top` an die Seite, damit fixierte und
     /// klebende Kopfzeilen (Pinnwand-Titel, Kategorien) beim Scrollen unter der Dynamic Island bleiben.
+    /// Der Layout-Ursprung der Seite liegt in Ruhe unter der Dynamic Island und wandert beim Scrollen
+    /// (die ersten Punkte) nach oben. Fixierte/klebende Kopfzeilen brauchen deshalb genau diesen Versatz,
+    /// damit sie immer direkt unter der Dynamic Island liegen: 0 in Ruhe, bis zur Safe Area beim Scrollen.
+    private func pushTopShift(force: Bool = false) {
+        guard webView != nil else { return }
+        let offset = webView.scrollView.contentOffset.y
+        let shift = Int(min(max(offset + appliedTopInset, 0), appliedTopInset).rounded())
+        guard force || shift != lastTopShift else { return }
+        lastTopShift = shift
+        webView.evaluateJavaScript("if (document.documentElement) document.documentElement.style.setProperty('--pc-top-shift','\(shift)px');") { _, _ in }
+    }
     private func pushSafeTopToPage() {
         guard webView != nil else { return }
         let value = Int(max(appliedTopInset, view.safeAreaInsets.top).rounded())
         let bottom = Int(view.safeAreaInsets.bottom.rounded())
         webView.evaluateJavaScript("if (document.documentElement) { document.documentElement.style.setProperty('--pc-safe-top','\(value)px'); document.documentElement.style.setProperty('--pc-safe-bottom','\(bottom)px'); }") { _, _ in }
+        pushTopShift(force: true)
     }
     /// Beobachtet das Scrollen des WebViews, um die Bottom Bar zu verkleinern/zu vergrößern.
     private func observeScrolling() {
@@ -522,6 +535,7 @@ import WebKit
     private func handleScroll() {
         guard webView != nil else { return }
         let scroll = webView.scrollView
+        pushTopShift()
         let y = scroll.contentOffset.y
         let delta = y - lastScrollY
         lastScrollY = y
