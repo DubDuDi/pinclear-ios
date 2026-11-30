@@ -11,6 +11,7 @@ import WebKit
     private let spinner = UIActivityIndicatorView(style: .large)
     private let loadingOverlay = UIView()
     private let bottomBar = NativeBottomBar()
+    private let statusScrim = StatusBarScrim()
     private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
     private lazy var splashAnimationSpec: LaunchAnimationSpec? = {
         guard let url = Bundle.main.url(forResource: "launch_screen_animation", withExtension: "json"),
@@ -307,12 +308,13 @@ import WebKit
         // und kein weißer Balken mehr entsteht. Die Safe Area meldet WebKit per
         // env(safe-area-inset-bottom) an die Seite (viewport-fit=cover, siehe native.js).
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         chrome = PageChromeController(in: view)
+        setUpStatusScrim()
         setUpBottomBar()
         chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
         chrome.onThemeChange = { [weak self] palette in self?.applyPageTheme(palette) }
@@ -463,6 +465,16 @@ import WebKit
         }
         guard message.name == "filterDebug" else { return }
         print("[PinterestClean filter-debug] \(message.body)")
+    }
+    private func setUpStatusScrim() {
+        statusScrim.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(statusScrim)
+        NSLayoutConstraint.activate([
+            statusScrim.topAnchor.constraint(equalTo: view.topAnchor),
+            statusScrim.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusScrim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusScrim.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10)
+        ])
     }
     private func setUpBottomBar() {
         view.addSubview(bottomBar)

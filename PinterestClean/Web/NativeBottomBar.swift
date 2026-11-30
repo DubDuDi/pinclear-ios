@@ -189,6 +189,10 @@ import UIKit
             let fallback: [String] = ["house", "magnifyingglass", "plus.circle", "bell", "person.crop.circle"]
             return fallback[index]
         }
+        if count == 3 {
+            let fallback: [String] = ["house", "magnifyingglass", "person.crop.circle"]
+            return fallback[index]
+        }
         if count == 4 {
             let fallback: [String] = ["house", "magnifyingglass", "bell", "person.crop.circle"]
             return fallback[index]

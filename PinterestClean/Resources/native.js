@@ -46,6 +46,9 @@
     [data-pinterest-clean-glass-wrap="true"] { background: transparent !important; box-shadow: none !important; border: 0 !important; }
     html[data-pinterest-clean-glass="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important; }
     /* Native Liquid-Glass-Leiste übernimmt: Pinterests eigene Leiste bleibt klickbar für .click(), ist aber unsichtbar. */
+    /* Inhalt reicht unter die Statusleiste; obere fixierte Leiste wird um die Safe Area nach unten gesetzt. */
+    html[data-pinterest-clean-edge="true"] { padding-top: env(safe-area-inset-top, 0px) !important; box-sizing: border-box; }
+    [data-pinterest-clean-top-bar="true"] { top: env(safe-area-inset-top, 0px) !important; }
     [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
     html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
@@ -625,8 +628,8 @@
     const position = getComputedStyle(el).position;
     if (position !== 'fixed' && position !== 'sticky') return false;
     const rect = el.getBoundingClientRect();
-    if (rect.width < innerWidth * 0.6 || rect.height < 36 || rect.height > 120) return false;
-    if (!alreadyMarked && rect.bottom < innerHeight - 2) return false;
+    if (rect.width < innerWidth * 0.25 || rect.height < 36 || rect.height > 140) return false;
+    if (!alreadyMarked && rect.bottom < innerHeight - 140) return false;
     return el.querySelectorAll(interactiveSelector).length >= 2;
   }
   function updateGlassBar(force) {
@@ -635,16 +638,7 @@
     glassBarCheckedAt = now;
     if (glassBar && (!glassBar.isConnected || !isGlassBarCandidate(glassBar, true))) clearGlassBar();
     if (glassBar) return;
-    const stack = [];
-    for (const fraction of [0.5, 0.2, 0.8, 0.35, 0.65]) {
-      for (const offset of [4, 28]) {
-        try { stack.push(...document.elementsFromPoint(innerWidth * fraction, innerHeight - offset)); } catch (_) {}
-      }
-    }
-    try {
-      document.querySelectorAll('nav, footer, [role="navigation"], [role="tablist"], [data-test-id*="nav" i]').forEach(el => stack.push(el));
-    } catch (_) {}
-    for (const hit of stack) {
+    const adopt = hit => {
       for (let el = hit; el && el !== document.body; el = el.parentElement) {
         if (!isGlassBarCandidate(el, false)) continue;
         glassBar = el;
@@ -657,9 +651,24 @@
           wrap.setAttribute(GLASS_WRAP, 'true');
         }
         document.documentElement.setAttribute('data-pinterest-clean-glass', 'true');
-        return;
+        return true;
+      }
+      return false;
+    };
+    // Pinterests Leiste schwebt als einzelne Kacheln mit Abstand zum Rand: deshalb mehrere
+    // Höhen und Positionen abtasten, nicht nur die Mitte ganz unten.
+    for (const offset of [28, 56, 84, 4]) {
+      for (const fraction of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+        let stack = [];
+        try { stack = document.elementsFromPoint(innerWidth * fraction, innerHeight - offset); } catch (_) {}
+        for (const hit of stack) { if (adopt(hit)) return; }
       }
     }
+    try {
+      for (const el of document.querySelectorAll('nav, footer, [role="navigation"], [role="tablist"], [data-test-id*="nav" i]')) {
+        if (adopt(el)) return;
+      }
+    } catch (_) {}
   }
   // ---- Native Liquid-Glass-Leiste ----
   // Die gefundene Web-Leiste wird nativ gespiegelt (UIGlassEffect). Taps der nativen Leiste
@@ -768,6 +777,54 @@
     return true;
   };
   window.addEventListener('pagehide', () => { releaseNativeBar(); reportBar([]); });
+  // ---- Inhalt unter der Statusleiste ----
+  const EDGE_ATTR = 'data-pinterest-clean-edge';
+  const TOP_BAR_ATTR = 'data-pinterest-clean-top-bar';
+  let edgeProbe = null;
+  function safeTopInset() {
+    if (!edgeProbe) {
+      edgeProbe = document.createElement('div');
+      edgeProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none;';
+    }
+    if (!edgeProbe.isConnected) document.documentElement.appendChild(edgeProbe);
+    return edgeProbe.getBoundingClientRect().height;
+  }
+  function updateTopEdge() {
+    const inset = safeTopInset();
+    if (inset < 1) return;
+    if (window.scrollY > 4) return;
+    let needsShift = false;
+    const marked = document.querySelector('[' + TOP_BAR_ATTR + ']');
+    if (marked && marked.isConnected) needsShift = true;
+    let found = false;
+    for (const fraction of [0.5, 0.25, 0.75]) {
+      let stack = [];
+      try { stack = document.elementsFromPoint(innerWidth * fraction, 2); } catch (_) {}
+      for (const hit of stack) {
+        for (let el = hit; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+          if (el.closest('[role="dialog"], [aria-modal="true"], dialog')) break;
+          const position = getComputedStyle(el).position;
+          if (position !== 'fixed' && position !== 'sticky') continue;
+          const box = el.getBoundingClientRect();
+          if (box.width < innerWidth * 0.6 || box.height < 30 || box.height > 220 || box.top > inset) continue;
+          found = true;
+          if (el.hasAttribute(TOP_BAR_ATTR)) { needsShift = true; } else if (box.top < inset - 1) {
+            el.setAttribute(TOP_BAR_ATTR, 'true');
+            needsShift = true;
+          }
+          break;
+        }
+        if (found) break;
+      }
+      if (found) break;
+    }
+    // Ohne erkennbare obere Leiste (z. B. Pin-Ansicht) ebenfalls nach unten setzen,
+    // damit der erste Inhalt nicht unter der Uhrzeit beginnt.
+    if (!found && !marked) needsShift = true;
+    const has = document.documentElement.hasAttribute(EDGE_ATTR);
+    if (needsShift && !has) document.documentElement.setAttribute(EDGE_ATTR, 'true');
+    else if (!needsShift && has) document.documentElement.removeAttribute(EDGE_ATTR);
+  }
   function update() {
     queued = false;
     if (!document.documentElement) return;
@@ -783,6 +840,7 @@
     if (viewport.content !== viewportValue) viewport.content = viewportValue;
     updateGlassBar(false);
     syncNativeBar(false);
+    updateTopEdge();
     const cosmeticHidden = new Set();
     for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
@@ -892,7 +950,7 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar'].includes(record.attributeName)) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
       // Our completed packing writes are already covered by that scan. A
       // Pinterest height/position/style change differs from the recorded full
