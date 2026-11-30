@@ -61,7 +61,7 @@ import WebKit
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
         guard message.frameInfo.isMainFrame, origin.protocol == "https",
-              origin.port == 0 || origin.port == 443, NavigationPolicy.pinterestHosts.contains(origin.host.lowercased()),
+              origin.port == 0 || origin.port == 443, NavigationPolicy.isPinterestHost(origin.host),
               let palette = ChromePalette(message.body),
               let body = message.body as? [String: Any],
               let documentID = body["documentID"] as? String, let generation = body["generation"] as? Int,

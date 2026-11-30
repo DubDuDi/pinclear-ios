@@ -211,7 +211,7 @@ import CryptoKit
             rules.append(["trigger": trigger, "action": ["type": "block"]])
         }
         // Login resources are untouched; cosmetic rules are only pin-specific.
-        rules.append(["trigger": ["url-filter": "^https://", "if-top-url": NavigationPolicy.roots.flatMap { root in ["^https://" + root.replacingOccurrences(of: ".", with: "\\.") + "/login", "^https://www\\." + root.replacingOccurrences(of: ".", with: "\\.") + "/login"] }], "action": ["type": "ignore-previous-rules"]])
+        rules.append(["trigger": ["url-filter": "^https://", "if-top-url": NavigationPolicy.roots.flatMap { root in ["^https://" + root.replacingOccurrences(of: ".", with: "\\.") + "/login", "^https://www\\." + root.replacingOccurrences(of: ".", with: "\\.") + "/login"] } + ["^https://[a-z][a-z]\\.pinterest\\.com/login"]], "action": ["type": "ignore-previous-rules"]])
         return String(data: try! JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]), encoding: .utf8)!
     }
     func userScript(enabled: Bool, nativeGeneration: Int = 0) -> WKUserScript {

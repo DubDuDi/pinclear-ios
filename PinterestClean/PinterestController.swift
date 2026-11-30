@@ -49,6 +49,7 @@ import WebKit
     private var activeImageDownload: WKDownload?
     private var startingImageDownload = false
     private var downloadPanel: UIView?
+    private var readinessWatchdog: Task<Void, Never>?
     private let downloadProgress = UIProgressView(progressViewStyle: .default)
     private struct FilterDebugSnapshot: Decodable {
         let enabled: Bool
@@ -444,7 +445,7 @@ import WebKit
             let origin = message.frameInfo.securityOrigin
             guard message.frameInfo.isMainFrame,
                   origin.protocol == "https", origin.port == 0 || origin.port == 443,
-                  NavigationPolicy.pinterestHosts.contains(origin.host.lowercased()),
+                  NavigationPolicy.isPinterestHost(origin.host),
                   (message.body as? String) == "continueInBrowser" else { return }
             webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/")!))
             return
@@ -583,6 +584,13 @@ import WebKit
            NavigationPolicy.canOpenAuthBlank(initiator: action.sourceFrame.request.url, sourceIsMainFrame: action.sourceFrame.isMainFrame, topLevelURL: webView.url) { decisionHandler(.allow); return }
         decisionHandler(.cancel)
         if mainFrame, action.navigationType == .linkActivated { showBlockedLink() }
+        else if action.targetFrame?.isMainFrame == true, !pageHasContent {
+            // Eine Weiterleitung beim Start wurde blockiert: nicht endlos laden, sondern Fehler mit Retry zeigen.
+            finishPageLoading()
+            errorLabel.text = "Pinterest redirected to a page this app can’t open.\n\n" + (url.host ?? "unknown host")
+            recovery.isHidden = false
+            webView.isHidden = true
+        }
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         if response.isForMainFrame, let url = response.response.url,
@@ -726,6 +734,17 @@ import WebKit
         recordLaunchMetric("firstFinishSeconds")
         loadingLabel.text = "Preparing Pinterest…"
         revealContentIfReady()
+        // Sicherheitsnetz: Ist die Seite fertig geladen, meldet das Seitenskript aber nie "ready",
+        // zeigen wir den Inhalt nach 8 s trotzdem an, statt ewig den Splash zu halten.
+        let generation = loadGeneration
+        readinessWatchdog?.cancel()
+        readinessWatchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard !Task.isCancelled, let self, self.loadGeneration == generation,
+                  self.pageFinished, !self.pageHasContent, self.filtersPrepared else { return }
+            self.presentationReady = true
+            self.revealContentIfReady()
+        }
         if CommandLine.arguments.contains("-PinterestFeedDump") { scheduleLiveFeedDump() }
     }
     private func scheduleLiveFeedDump() {

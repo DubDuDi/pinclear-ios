@@ -1,7 +1,9 @@
 (() => {
   'use strict';
   if (window.top !== window.self) return;
-  const host = location.hostname.toLowerCase();
+  const actualHost = location.hostname.toLowerCase();
+  // Länder-Subdomains (de.pinterest.com …) verwenden die Regeln von www.pinterest.com.
+  const host = /^[a-z]{2}\.pinterest\.com$/.test(actualHost) ? 'www.pinterest.com' : actualHost;
   let config = window.__pinterestCleanConfig;
   if (!config || !config.hosts.includes(host)) return;
   if (window.__pinterestCleanInstalled) { window.__pinterestCleanUpdate(config); return; }

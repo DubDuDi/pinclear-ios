@@ -5,7 +5,20 @@ enum AuthProvider: String { case google, facebook, apple }
 enum NavigationPolicy {
     // Explicit country domains; never use substring matching for trust decisions.
     static let roots = ["pinterest.com", "pinterest.co.uk", "pinterest.ca", "pinterest.de", "pinterest.fr", "pinterest.it", "pinterest.es", "pinterest.pt", "pinterest.ch", "pinterest.at", "pinterest.be", "pinterest.nl", "pinterest.dk", "pinterest.se", "pinterest.no", "pinterest.fi", "pinterest.ie", "pinterest.com.au", "pinterest.nz", "pinterest.jp", "pinterest.co.kr", "pinterest.com.mx", "pinterest.com.br", "pinterest.cl", "pinterest.ph", "pinterest.co.in", "pinterest.co.za"]
-    static var pinterestHosts: [String] { roots.flatMap { [$0, "www." + $0] } }
+    // Pinterest leitet Besucher je nach Land auf Subdomains um (z. B. https://de.pinterest.com/).
+    // Ohne diese Hosts wurde die Weiterleitung beim erneuten Start blockiert und der Splash blieb ewig stehen.
+    static let localeSubdomains = ["ar", "at", "au", "be", "br", "ca", "ch", "cl", "co", "cz", "de", "dk", "es", "fi", "fr", "gr", "hu", "id", "ie", "il", "in", "it", "jp", "kr", "mx", "nl", "no", "nz", "ph", "pl", "pt", "ro", "ru", "se", "sk", "th", "tr", "tw", "uk", "vn", "za"]
+    static let pinterestHosts: [String] = roots.flatMap { [$0, "www." + $0] } + localeSubdomains.map { $0 + ".pinterest.com" }
+    private static let pinterestHostSet = Set(pinterestHosts)
+    /// Exakte Prüfung ohne Substring-Matching: bekannte Hosts oder eine unbekannte
+    /// zweibuchstabige Länder-Subdomain direkt unter pinterest.com.
+    static func isPinterestHost(_ host: String) -> Bool {
+        let host = host.lowercased()
+        if pinterestHostSet.contains(host) { return true }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.count == 3 && labels[1] == "pinterest" && labels[2] == "com"
+            && labels[0].count == 2 && labels[0].allSatisfy { $0 >= "a" && $0 <= "z" }
+    }
     static func secureHost(_ url: URL) -> String? {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
               url.port == nil || url.port == 443, let host = url.host?.lowercased(),
@@ -14,7 +27,7 @@ enum NavigationPolicy {
     }
     static func isPinterest(_ url: URL) -> Bool {
         guard let host = secureHost(url) else { return false }
-        return pinterestHosts.contains(host)
+        return isPinterestHost(host)
     }
     static func isImageDownloadURL(_ url: URL) -> Bool {
         if secureHost(url) == "i.pinimg.com" { return true }
