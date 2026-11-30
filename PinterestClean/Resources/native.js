@@ -192,15 +192,21 @@
     return false;
   }
   function continueInBrowser() {
+    // Sprachunabhängig: Der Zwischenscreen („Jetzt kannst du loslegen!“ / „Woohoo! You’re ready to go.“)
+    // wird an seinen data-test-id-Buttons erkannt, nicht an seinem Text.
     for (const skip of document.querySelectorAll('[data-test-id="skip-app-install-button"]')) {
       let sheet = skip;
       for (let depth = 0; sheet && depth < 10; depth++, sheet = sheet.parentElement) {
-        const hasOpenApp = sheet.querySelector('[data-test-id="app-install-button"]');
-        const isWoohooSheet = /woohoo!\s*you\s*[’']re\s*ready\s*to\s*go\.?/i.test(sheet.textContent || '');
-        if (!hasOpenApp || !isWoohooSheet) continue;
+        if (!sheet.querySelector('[data-test-id="app-install-button"]')) continue;
         const control = skip.querySelector('button, [role="button"], a') || skip;
         if (control.dataset.pinterestCleanAutoContinued === 'true') return false;
         control.dataset.pinterestCleanAutoContinued = 'true';
+        // Kommt der Screen kurz nach dem Neuladen erneut, wird stattdessen der Button geklickt,
+        // damit keine Endlosschleife aus Neuladen entsteht.
+        let last = 0;
+        try { last = Number(sessionStorage.getItem('pinterestCleanContinueAt') || 0); } catch (_) {}
+        try { sessionStorage.setItem('pinterestCleanContinueAt', String(Date.now())); } catch (_) {}
+        if (Date.now() - last < 15000) { control.click(); return true; }
         window.webkit?.messageHandlers?.[config.continueHandler]?.postMessage('continueInBrowser');
         return true;
       }
