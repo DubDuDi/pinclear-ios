@@ -45,6 +45,9 @@
     }
     [data-pinterest-clean-glass-wrap="true"] { background: transparent !important; box-shadow: none !important; border: 0 !important; }
     html[data-pinterest-clean-glass="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important; }
+    /* Native Liquid-Glass-Leiste übernimmt: Pinterests eigene Leiste bleibt klickbar für .click(), ist aber unsichtbar. */
+    [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
+    html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
       [data-pinterest-clean-glass-bar="true"] {
         background: rgba(28, 28, 30, 0.38) !important;
@@ -613,7 +616,8 @@
   function isGlassBarCandidate(el, alreadyMarked) {
     if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) return false;
     if (el.closest('[role="dialog"], [aria-modal="true"], dialog')) return false;
-    if (getComputedStyle(el).position !== 'fixed') return false;
+    const position = getComputedStyle(el).position;
+    if (position !== 'fixed' && position !== 'sticky') return false;
     const rect = el.getBoundingClientRect();
     if (rect.width < innerWidth * 0.6 || rect.height < 36 || rect.height > 120) return false;
     if (!alreadyMarked && rect.bottom < innerHeight - 2) return false;
@@ -625,8 +629,15 @@
     glassBarCheckedAt = now;
     if (glassBar && (!glassBar.isConnected || !isGlassBarCandidate(glassBar, true))) clearGlassBar();
     if (glassBar) return;
-    let stack = [];
-    try { stack = document.elementsFromPoint(innerWidth / 2, innerHeight - 4); } catch (_) {}
+    const stack = [];
+    for (const fraction of [0.5, 0.2, 0.8, 0.35, 0.65]) {
+      for (const offset of [4, 28]) {
+        try { stack.push(...document.elementsFromPoint(innerWidth * fraction, innerHeight - offset)); } catch (_) {}
+      }
+    }
+    try {
+      document.querySelectorAll('nav, footer, [role="navigation"], [role="tablist"], [data-test-id*="nav" i]').forEach(el => stack.push(el));
+    } catch (_) {}
     for (const hit of stack) {
       for (let el = hit; el && el !== document.body; el = el.parentElement) {
         if (!isGlassBarCandidate(el, false)) continue;
@@ -644,6 +655,113 @@
       }
     }
   }
+  // ---- Native Liquid-Glass-Leiste ----
+  // Die gefundene Web-Leiste wird nativ gespiegelt (UIGlassEffect). Taps der nativen Leiste
+  // lösen .click() auf dem passenden Original-Element aus; so bleibt jede Pinterest-Funktion erhalten.
+  const BAR_HANDLER = 'bottomBar';
+  const NATIVE_HIDDEN = 'data-pinterest-clean-native-hidden';
+  let barItems = [];
+  let barSignature = '';
+  let barSyncedAt = 0;
+  function barHandler() { return window.webkit?.messageHandlers?.[BAR_HANDLER] || null; }
+  function isVisibleBox(el) {
+    const box = el.getBoundingClientRect();
+    return box.width > 4 && box.height > 4;
+  }
+  function barLabelOf(el) {
+    let label = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    if (!label) label = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!label) {
+      const hint = el.querySelector('img[alt], svg[aria-label], svg title');
+      if (hint) label = hint.getAttribute('alt') || hint.getAttribute('aria-label') || hint.textContent || '';
+    }
+    return String(label).trim().slice(0, 28);
+  }
+  function barHrefOf(el) {
+    const link = el.closest('a[href]') || el.querySelector('a[href]');
+    if (!link) return '';
+    try { return new URL(link.href, location.href).pathname.slice(0, 120); } catch (_) { return ''; }
+  }
+  function isMarkedSelected(el) {
+    for (const name of ['aria-current', 'aria-selected', 'aria-pressed']) {
+      const own = el.getAttribute(name);
+      const inner = el.querySelector('[' + name + ']');
+      const value = own || (inner ? inner.getAttribute(name) : null);
+      if (value && value !== 'false') return true;
+    }
+    return false;
+  }
+  function normalisePath(path) {
+    const value = String(path || '/');
+    return value.length > 1 ? value.replace(/\/+$/, '') : value;
+  }
+  function selectByPath(hrefs) {
+    const current = normalisePath(location.pathname);
+    const result = hrefs.map(() => false);
+    let best = -1;
+    let bestLength = -1;
+    hrefs.forEach((href, index) => {
+      if (!href) return;
+      const target = normalisePath(href);
+      const matches = target === current || (target.length > 1 && current.startsWith(target + '/'));
+      if (matches && target.length > bestLength) { best = index; bestLength = target.length; }
+    });
+    if (best >= 0) result[best] = true;
+    return result;
+  }
+  function collectBarItems(bar) {
+    const nodes = Array.from(bar.querySelectorAll(interactiveSelector)).filter(isVisibleBox);
+    const outer = nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
+    return outer.slice(0, 6);
+  }
+  function reportBar(items) {
+    const handler = barHandler();
+    if (!handler) return;
+    const signature = JSON.stringify(items);
+    if (signature === barSignature) return;
+    barSignature = signature;
+    try { handler.postMessage({ items }); } catch (_) {}
+  }
+  function releaseNativeBar() {
+    document.querySelectorAll('[' + NATIVE_HIDDEN + ']').forEach(el => el.removeAttribute(NATIVE_HIDDEN));
+    document.documentElement.removeAttribute('data-pinterest-clean-native-bar');
+    barItems = [];
+  }
+  function syncNativeBar(force) {
+    if (!barHandler()) return;
+    const now = performance.now();
+    if (!force && now - barSyncedAt < 150) return;
+    barSyncedAt = now;
+    if (!glassBar || !glassBar.isConnected) { releaseNativeBar(); reportBar([]); return; }
+    const nodes = collectBarItems(glassBar);
+    if (nodes.length < 3) { releaseNativeBar(); reportBar([]); return; }
+    barItems = nodes;
+    const hrefs = nodes.map(barHrefOf);
+    let selected = nodes.map(isMarkedSelected);
+    if (!selected.some(Boolean)) selected = selectByPath(hrefs);
+    reportBar(nodes.map((node, index) => ({ label: barLabelOf(node), href: hrefs[index], selected: selected[index] })));
+    if (glassBar.getAttribute(NATIVE_HIDDEN) !== 'true') glassBar.setAttribute(NATIVE_HIDDEN, 'true');
+    document.documentElement.setAttribute('data-pinterest-clean-native-bar', 'true');
+  }
+  window.__pinterestCleanTapBar = index => {
+    const target = barItems[index];
+    if (!target || !target.isConnected) { updateGlassBar(true); syncNativeBar(true); return false; }
+    const before = location.pathname + location.search;
+    target.click();
+    const link = target.closest('a[href]') || target.querySelector('a[href]');
+    setTimeout(() => {
+      if (link && location.pathname + location.search === before) {
+        try {
+          const url = new URL(link.href, location.href);
+          if (url.origin === location.origin && url.pathname + url.search !== before) location.assign(url.href);
+        } catch (_) {}
+      }
+      barSignature = '';
+      schedule();
+    }, 700);
+    return true;
+  };
+  window.addEventListener('pagehide', () => { releaseNativeBar(); reportBar([]); });
   function update() {
     queued = false;
     if (!document.documentElement) return;
@@ -658,6 +776,7 @@
     const viewportValue = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
     if (viewport.content !== viewportValue) viewport.content = viewportValue;
     updateGlassBar(false);
+    syncNativeBar(false);
     const cosmeticHidden = new Set();
     for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
@@ -767,7 +886,7 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass'].includes(record.attributeName)) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
       // Our completed packing writes are already covered by that scan. A
       // Pinterest height/position/style change differs from the recorded full

@@ -1,0 +1,198 @@
+import UIKit
+
+/// Native Liquid-Glass-Leiste am unteren Rand.
+///
+/// Die Einträge werden von `native.js` aus Pinterests eigener Leiste gelesen (Label, Pfad,
+/// Auswahl) und hier als schwebende Glas-Kapsel dargestellt. Ein Tap wird an den
+/// Controller gemeldet, der ihn per JavaScript auf das Original-Element weiterreicht.
+/// Ab iOS 26 ist die Kapsel ein echtes `UIGlassEffect`, davor ein Blur-Material.
+@MainActor final class NativeBottomBar: UIView {
+    struct Item: Equatable {
+        let label: String
+        let href: String
+        let selected: Bool
+    }
+
+    private struct SymbolRule {
+        let keys: [String]
+        let symbol: String
+    }
+
+    static let barHeight: CGFloat = 64
+
+    var onSelect: ((Int) -> Void)?
+
+    private let surface: UIVisualEffectView = LiquidGlass.makeSurface(shape: .capsule, interactive: true)
+    private let stack = UIStackView()
+    private var items: [Item] = []
+    private var buttons: [UIButton] = []
+
+    private static let symbolRules: [SymbolRule] = [
+        SymbolRule(keys: ["notification", "benachricht", "neuigkeit", "updates", "alert"], symbol: "bell"),
+        SymbolRule(keys: ["message", "inbox", "nachricht", "chat"], symbol: "bubble.left"),
+        SymbolRule(keys: ["create", "erstellen", "pin-builder", "pin-creation", "builder", "créer", "crear"], symbol: "plus.circle"),
+        SymbolRule(keys: ["search", "suche", "explor", "entdecken", "recherche", "buscar", "cerca"], symbol: "magnifyingglass"),
+        SymbolRule(keys: ["home", "startseite", "accueil", "inicio"], symbol: "house"),
+        SymbolRule(keys: ["saved", "profile", "profil", "account", "gespeichert", "pinnwand", "boards", "/me"], symbol: "person.crop.circle")
+    ]
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configure()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    private func configure() {
+        isHidden = true
+        alpha = 0
+        translatesAutoresizingMaskIntoConstraints = false
+        if !LiquidGlass.isAvailable {
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowOpacity = 0.16
+            layer.shadowRadius = 14
+            layer.shadowOffset = CGSize(width: 0, height: 6)
+        }
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(surface)
+        stack.axis = .horizontal
+        stack.distribution = .fillEqually
+        stack.alignment = .fill
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        surface.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            surface.topAnchor.constraint(equalTo: topAnchor),
+            surface.bottomAnchor.constraint(equalTo: bottomAnchor),
+            surface.leadingAnchor.constraint(equalTo: leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -6),
+            stack.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor, constant: -8)
+        ])
+    }
+
+    // MARK: - Aktualisierung
+
+    func update(_ newItems: [Item]) {
+        if newItems.count < 3 {
+            setVisible(false)
+            return
+        }
+        if sameStructure(newItems, items) && buttons.count == newItems.count {
+            items = newItems
+        } else {
+            items = newItems
+            rebuildButtons()
+        }
+        refreshAppearance()
+        setVisible(true)
+    }
+
+    private func sameStructure(_ lhs: [Item], _ rhs: [Item]) -> Bool {
+        if lhs.count != rhs.count { return false }
+        for index in 0..<lhs.count {
+            if lhs[index].label != rhs[index].label || lhs[index].href != rhs[index].href { return false }
+        }
+        return true
+    }
+
+    private func rebuildButtons() {
+        for button in buttons {
+            stack.removeArrangedSubview(button)
+            button.removeFromSuperview()
+        }
+        buttons = []
+        for index in 0..<items.count {
+            let button = UIButton(type: .system)
+            button.tag = index
+            button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
+            stack.addArrangedSubview(button)
+            buttons.append(button)
+        }
+    }
+
+    private func refreshAppearance() {
+        let count = items.count
+        for index in 0..<buttons.count {
+            let item = items[index]
+            let button = buttons[index]
+            let symbol = NativeBottomBar.symbolName(for: item, index: index, count: count)
+            var configuration = UIButton.Configuration.plain()
+            if item.selected, let filled = UIImage(systemName: symbol + ".fill") {
+                configuration.image = filled
+            } else {
+                configuration.image = UIImage(systemName: symbol)
+            }
+            configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+            configuration.imagePlacement = .top
+            configuration.imagePadding = 3
+            configuration.title = item.label.isEmpty ? nil : item.label
+            configuration.titleLineBreakMode = .byTruncatingTail
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var outgoing = incoming
+                outgoing.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+                return outgoing
+            }
+            configuration.baseForegroundColor = item.selected ? LiquidGlass.accent : UIColor.secondaryLabel
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
+            configuration.background.backgroundColor = item.selected ? UIColor.label.withAlphaComponent(0.10) : UIColor.clear
+            configuration.background.cornerRadius = 26
+            button.configuration = configuration
+            button.accessibilityLabel = item.label.isEmpty ? nil : item.label
+            if item.selected {
+                button.accessibilityTraits.insert(.selected)
+            } else {
+                button.accessibilityTraits.remove(.selected)
+            }
+        }
+    }
+
+    private func setVisible(_ visible: Bool) {
+        if visible {
+            isHidden = false
+            UIView.animate(withDuration: 0.2) { [weak self] in
+                guard let self else { return }
+                self.alpha = 1
+            }
+        } else {
+            UIView.animate(withDuration: 0.15, animations: { [weak self] in
+                guard let self else { return }
+                self.alpha = 0
+            }, completion: { [weak self] _ in
+                guard let self, self.alpha == 0 else { return }
+                self.isHidden = true
+            })
+        }
+    }
+
+    @objc private func tapped(_ sender: UIButton) {
+        let index = sender.tag
+        guard index >= 0, index < items.count else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        onSelect?(index)
+    }
+
+    // MARK: - Symbole
+
+    private static func symbolName(for item: Item, index: Int, count: Int) -> String {
+        let path = item.href.lowercased()
+        if path == "/" || (path.isEmpty && index == 0) { return "house" }
+        let haystack = (item.label + " " + path).lowercased()
+        for rule in symbolRules {
+            for key in rule.keys where haystack.contains(key) {
+                return rule.symbol
+            }
+        }
+        if count == 5 {
+            let fallback: [String] = ["house", "magnifyingglass", "plus.circle", "bell", "person.crop.circle"]
+            return fallback[index]
+        }
+        if count == 4 {
+            let fallback: [String] = ["house", "magnifyingglass", "bell", "person.crop.circle"]
+            return fallback[index]
+        }
+        return index == 0 ? "house" : "circle"
+    }
+}

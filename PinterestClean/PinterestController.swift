@@ -10,6 +10,7 @@ import WebKit
     private var authNavigation: UINavigationController?
     private let spinner = UIActivityIndicatorView(style: .large)
     private let loadingOverlay = UIView()
+    private let bottomBar = NativeBottomBar()
     private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
     private lazy var splashAnimationSpec: LaunchAnimationSpec? = {
         guard let url = Bundle.main.url(forResource: "launch_screen_animation", withExtension: "json"),
@@ -288,6 +289,7 @@ import WebKit
         webView = PinterestWebView(frame: .zero, configuration: config)
         config.userContentController.add(self, name: "filterDebug")
         config.userContentController.add(self, contentWorld: .world(name: "PinterestCleanPresentation"), name: "continueInBrowser")
+        config.userContentController.add(self, contentWorld: .world(name: "PinterestCleanPresentation"), name: "bottomBar")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsLinkPreview = false
@@ -311,6 +313,7 @@ import WebKit
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         chrome = PageChromeController(in: view)
+        setUpBottomBar()
         chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
         chrome.onThemeChange = { [weak self] palette in self?.applyPageTheme(palette) }
         chrome.onContentReady = { [weak self] in
@@ -450,8 +453,48 @@ import WebKit
             webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/")!))
             return
         }
+        if message.name == "bottomBar" {
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame,
+                  origin.protocol == "https", origin.port == 0 || origin.port == 443,
+                  NavigationPolicy.isPinterestHost(origin.host) else { return }
+            handleBottomBar(message.body)
+            return
+        }
         guard message.name == "filterDebug" else { return }
         print("[PinterestClean filter-debug] \(message.body)")
+    }
+    private func setUpBottomBar() {
+        view.addSubview(bottomBar)
+        let bottomFollowsSafeArea = bottomBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -2)
+        bottomFollowsSafeArea.priority = UILayoutPriority(999)
+        let preferredWidth = bottomBar.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -32)
+        preferredWidth.priority = UILayoutPriority(750)
+        NSLayoutConstraint.activate([
+            bottomBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            bottomBar.heightAnchor.constraint(equalToConstant: NativeBottomBar.barHeight),
+            bottomBar.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+            bottomBar.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8),
+            bottomFollowsSafeArea,
+            preferredWidth
+        ])
+        bottomBar.onSelect = { [weak self] index in self?.tapWebBar(index) }
+    }
+    private func handleBottomBar(_ body: Any) {
+        var parsed: [NativeBottomBar.Item] = []
+        if let dictionary = body as? [String: Any], let raw = dictionary["items"] as? [[String: Any]] {
+            for entry in raw.prefix(6) {
+                let rawLabel: String = (entry["label"] as? String) ?? ""
+                let rawHref: String = (entry["href"] as? String) ?? ""
+                let selected: Bool = (entry["selected"] as? Bool) ?? false
+                parsed.append(NativeBottomBar.Item(label: String(rawLabel.prefix(28)), href: String(rawHref.prefix(120)), selected: selected))
+            }
+        }
+        bottomBar.update(parsed)
+    }
+    private func tapWebBar(_ index: Int) {
+        let source = "window.__pinterestCleanTapBar ? window.__pinterestCleanTapBar(\(index)) : false;"
+        webView.evaluateJavaScript(source, in: nil, in: .world(name: "PinterestCleanPresentation")) { _ in }
     }
     private func installProtection(updateActiveDocument: Bool = true) {
         guard webView != nil else { return }
