@@ -15,7 +15,7 @@ enum AuthExitReason {
         // Pinterest to establish its session. Never replace that live document.
         break
     case .done:
-        opener.load(URLRequest(url: URL(string: "https://www.pinterest.com/")!))
+        opener.load(URLRequest(url: URL(string: "https://ru.pinterest.com/")!))
     case .returnedToPinterest(let url):
         guard NavigationPolicy.isPinterestContent(url) else { return }
         opener.load(URLRequest(url: url))

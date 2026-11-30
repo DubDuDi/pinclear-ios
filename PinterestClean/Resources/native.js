@@ -831,6 +831,9 @@
     return edgeProbe.getBoundingClientRect().height;
   }
   function updateTopEdge() {
+    // Der WebView beginnt nativ unterhalb der Safe Area; keine JS-Verschiebung mehr nötig.
+    if (document.documentElement.hasAttribute(EDGE_ATTR)) document.documentElement.removeAttribute(EDGE_ATTR);
+    return;
     const inset = safeTopInset();
     if (inset < 1) return;
     if (window.scrollY > 4) return;

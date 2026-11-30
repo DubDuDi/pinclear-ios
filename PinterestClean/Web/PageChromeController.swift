@@ -51,9 +51,9 @@ import WebKit
         // Der untere Streifen wird nicht mehr eingefärbt: der WebView reicht bis zum
         // Bildschirmrand, Pins sollen auch unter dem Home-Indikator erscheinen.
         bottomArea.isHidden = true
-        // Gleiches oben: Der WebView reicht bis zum oberen Bildschirmrand, Pins scrollen
-        // unter der Statusleiste durch (kein weißer Streifen mehr).
-        topArea.isHidden = true
+        // Oben beginnt der WebView unterhalb der Safe Area (Dynamic Island / Statusleiste);
+        // der Streifen dahinter wird in der Seitenfarbe gefüllt.
+        topArea.isHidden = false
         if let palette { paint(palette) }
     }
     func attach(to webView: WKWebView) {

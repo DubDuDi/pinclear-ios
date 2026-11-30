@@ -93,7 +93,7 @@ import WebKit
             return url
         }
         #endif
-        return URL(string: UserDefaults.standard.bool(forKey: "hasLoadedPinterestContent") ? "https://www.pinterest.com/" : "https://www.pinterest.com/login/")!
+        return URL(string: UserDefaults.standard.bool(forKey: "hasLoadedPinterestContent") ? "https://ru.pinterest.com/" : "https://ru.pinterest.com/login/")!
     }
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -308,13 +308,12 @@ import WebKit
         // und kein weißer Balken mehr entsteht. Die Safe Area meldet WebKit per
         // env(safe-area-inset-bottom) an die Seite (viewport-fit=cover, siehe native.js).
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         chrome = PageChromeController(in: view)
-        setUpStatusScrim()
         setUpBottomBar()
         chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
         chrome.onThemeChange = { [weak self] palette in self?.applyPageTheme(palette) }
@@ -452,7 +451,7 @@ import WebKit
                   origin.protocol == "https", origin.port == 0 || origin.port == 443,
                   NavigationPolicy.isPinterestHost(origin.host),
                   (message.body as? String) == "continueInBrowser" else { return }
-            webView.load(URLRequest(url: URL(string: "https://www.pinterest.com/")!))
+            webView.load(URLRequest(url: URL(string: "https://ru.pinterest.com/")!))
             return
         }
         if message.name == "bottomBar" {
