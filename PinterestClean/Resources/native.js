@@ -51,14 +51,8 @@
     [data-pinterest-clean-top-bar="true"] { top: env(safe-area-inset-top, 0px) !important; }
     /* Liquid-Glass-Popups (Merken-/Board-Auswahl, Drei-Punkte-Menü): kleiner, schwebend, nahe am Knopf oder mittig. */
     [data-pinterest-clean-sheet="true"] { background-color: rgba(0, 0, 0, 0.16) !important; }
-    [data-pinterest-clean-sheet-anc="true"] {
-      transform: none !important; filter: none !important; perspective: none !important;
-      -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-      contain: none !important; will-change: auto !important; transition: none !important; animation: none !important;
-    }
     [data-pinterest-clean-sheet-panel="true"] {
       position: fixed !important; right: auto !important; bottom: auto !important; margin: 0 !important;
-      transform: none !important; animation: none !important; transition: none !important;
       box-sizing: border-box !important; overflow-x: hidden !important; overflow-y: auto !important;
       overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
       border-radius: 28px !important;
@@ -964,6 +958,14 @@
     }
     panel.style.setProperty('left', Math.round(x) + 'px', 'important');
     panel.style.setProperty('top', Math.round(y) + 'px', 'important');
+    // Liegt ein Vorfahre mit Transform darüber, ist „fixed“ relativ zu ihm: Abweichung ausgleichen,
+    // statt Pinterests Elemente zu verändern.
+    const placed = panel.getBoundingClientRect();
+    const dx = x - placed.left, dy = y - placed.top;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+      panel.style.setProperty('left', Math.round(x + dx) + 'px', 'important');
+      panel.style.setProperty('top', Math.round(y + dy) + 'px', 'important');
+    }
     sheetHeights.set(panel, height);
   }
   function updateSheets() {
@@ -982,14 +984,22 @@
         if (lastAnchor && performance.now() - lastAnchor.at < 3000) sheetAnchors.set(panel, lastAnchor);
         panel.setAttribute('data-pinterest-clean-sheet-panel', 'true');
         if (panel !== root) root.setAttribute('data-pinterest-clean-sheet', 'true');
-        for (let el = panel.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-          el.setAttribute('data-pinterest-clean-sheet-anc', 'true');
-        }
         placeSheet(panel);
+        // Pinterests Einblend-Animation läuft evtl. noch: nach ihrem Ende erneut positionieren.
+        setTimeout(() => { if (panel.isConnected && panel.hasAttribute('data-pinterest-clean-sheet-panel')) placeSheet(panel); }, 450);
         continue;
       }
       const previous = sheetHeights.get(panel) || 0;
       const current = panel.getBoundingClientRect().height;
+      if (current < 1) {
+        // Pinterest hat das Popup nur ausgeblendet und nutzt es später wieder: Markierung entfernen.
+        panel.removeAttribute('data-pinterest-clean-sheet-panel');
+        root.removeAttribute('data-pinterest-clean-sheet');
+        ['left', 'top', 'width', 'max-width', 'max-height', 'height'].forEach(name => panel.style.removeProperty(name));
+        sheetHeights.delete(panel);
+        sheetAnchors.delete(panel);
+        continue;
+      }
       if (Math.abs(current - previous) > 2) placeSheet(panel);
     }
   }
@@ -1122,7 +1132,7 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-sheet-anc'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel'].includes(record.attributeName)) return false;
       if (record.attributeName === 'style' && record.target.hasAttribute?.('data-pinterest-clean-sheet-panel')) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
       // Our completed packing writes are already covered by that scan. A

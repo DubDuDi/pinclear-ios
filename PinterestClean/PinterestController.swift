@@ -12,6 +12,10 @@ import WebKit
     private let loadingOverlay = UIView()
     private let bottomBar = NativeBottomBar()
     private let statusScrim = StatusBarScrim()
+    private var scrollObservation: NSKeyValueObservation?
+    private var lastScrollY: CGFloat = 0
+    private var scrollTravel: CGFloat = 0
+    private var appliedTopInset: CGFloat = 0
     private let splashMark = UIImageView(image: UIImage(named: "PinterestMark"))
     private lazy var splashAnimationSpec: LaunchAnimationSpec? = {
         guard let url = Bundle.main.url(forResource: "launch_screen_animation", withExtension: "json"),
@@ -303,18 +307,22 @@ import WebKit
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(webView, at: 0)
-        // Oben bleibt die Statusleiste frei (Pinterest-Header). Unten läuft der WebView
-        // bis zum Bildschirmrand, damit Pins auch hinter dem Home-Indikator sichtbar sind
-        // und kein weißer Balken mehr entsteht. Die Safe Area meldet WebKit per
-        // env(safe-area-inset-bottom) an die Seite (viewport-fit=cover, siehe native.js).
+        // Der WebView läuft oben UND unten bis zum Bildschirmrand: Pins sind hinter der Dynamic Island
+        // (dort liegt ein Blur-Scrim) und hinter dem Home-Indikator sichtbar. Oben wird die Safe Area
+        // als scrollView.contentInset gesetzt (siehe applyTopInset): WebKit legt fixierte Header damit
+        // unterhalb der Dynamic Island, ohne dass JS irgendetwas verschieben muss. Unten meldet WebKit
+        // die Safe Area per env(safe-area-inset-bottom) an die Seite (viewport-fit=cover, siehe native.js).
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         chrome = PageChromeController(in: view)
+        setUpStatusScrim()
         setUpBottomBar()
+        observeScrolling()
+        applyTopInset()
         chrome.onAppearanceChange = { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
         chrome.onThemeChange = { [weak self] palette in self?.applyPageTheme(palette) }
         chrome.onContentReady = { [weak self] in
@@ -467,13 +475,65 @@ import WebKit
     }
     private func setUpStatusScrim() {
         statusScrim.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusScrim)
+        // Direkt über dem WebView, aber unter Bottom Bar, Overlays und Einstellungen.
+        view.insertSubview(statusScrim, aboveSubview: webView)
         NSLayoutConstraint.activate([
             statusScrim.topAnchor.constraint(equalTo: view.topAnchor),
             statusScrim.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             statusScrim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            statusScrim.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10)
+            statusScrim.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
         ])
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyTopInset()
+    }
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        applyTopInset()
+    }
+    /// Setzt die obere Safe Area als Content-Inset des WebViews (Dynamic Island / Statusleiste).
+    private func applyTopInset() {
+        guard webView != nil else { return }
+        let inset = view.safeAreaInsets.top
+        guard abs(inset - appliedTopInset) > 0.5 else { return }
+        let scroll = webView.scrollView
+        let wasAtTop = scroll.contentOffset.y <= -appliedTopInset + 1
+        appliedTopInset = inset
+        scroll.contentInset.top = inset
+        scroll.verticalScrollIndicatorInsets.top = inset
+        if wasAtTop { scroll.contentOffset.y = -inset }
+    }
+    /// Beobachtet das Scrollen des WebViews, um die Bottom Bar zu verkleinern/zu vergrößern.
+    private func observeScrolling() {
+        scrollObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.handleScroll() }
+        }
+    }
+    private func handleScroll() {
+        guard webView != nil else { return }
+        let scroll = webView.scrollView
+        let y = scroll.contentOffset.y
+        let delta = y - lastScrollY
+        lastScrollY = y
+        let top = -scroll.contentInset.top
+        let bottomLimit = scroll.contentSize.height - scroll.bounds.height + scroll.contentInset.bottom
+        // Ganz oben immer groß.
+        if y <= top + 8 {
+            scrollTravel = 0
+            bottomBar.setCompact(false)
+            return
+        }
+        // Nur echte Nutzer-Scrolls zählen (kein Programmatic-Scroll, kein Rubber-Banding unten).
+        guard scroll.isTracking || scroll.isDragging || scroll.isDecelerating else { return }
+        if y >= bottomLimit - 4 || abs(delta) < 0.5 { return }
+        if (delta > 0) != (scrollTravel > 0) { scrollTravel = 0 }
+        scrollTravel += delta
+        if scrollTravel > 28 {
+            bottomBar.setCompact(true)
+        } else if scrollTravel < -18 {
+            bottomBar.setCompact(false)
+        }
     }
     private func setUpBottomBar() {
         view.addSubview(bottomBar)
@@ -483,7 +543,6 @@ import WebKit
         preferredWidth.priority = UILayoutPriority(750)
         NSLayoutConstraint.activate([
             bottomBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            bottomBar.heightAnchor.constraint(equalToConstant: NativeBottomBar.barHeight),
             bottomBar.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
             bottomBar.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -8),
             bottomFollowsSafeArea,

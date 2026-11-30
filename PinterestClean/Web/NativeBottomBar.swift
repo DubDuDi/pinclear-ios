@@ -20,8 +20,15 @@ import UIKit
     }
 
     static let barHeight: CGFloat = 64
+    static let compactHeight: CGFloat = 46
+    private static let compactButtonWidth: CGFloat = 52
 
     var onSelect: ((Int) -> Void)?
+
+    /// Kompakte Darstellung (beim Runterscrollen): nur Symbole, flacher und schmaler.
+    private(set) var isCompact = false
+    private var heightConstraint: NSLayoutConstraint!
+    private var compactWidthConstraint: NSLayoutConstraint!
 
     private let surface: UIVisualEffectView = LiquidGlass.makeSurface(shape: .capsule, interactive: true)
     private let stack = UIStackView()
@@ -50,6 +57,12 @@ import UIKit
         isHidden = true
         alpha = 0
         translatesAutoresizingMaskIntoConstraints = false
+        heightConstraint = heightAnchor.constraint(equalToConstant: NativeBottomBar.barHeight)
+        // Nur im Compact-Modus aktiv; Priorität über der bevorzugten Breite des Controllers (750),
+        // unter dessen harter Obergrenze.
+        compactWidthConstraint = widthAnchor.constraint(equalToConstant: 240)
+        compactWidthConstraint.priority = UILayoutPriority(800)
+        heightConstraint.isActive = true
         if !LiquidGlass.isAvailable {
             layer.shadowColor = UIColor.black.cgColor
             layer.shadowOpacity = 0.16
@@ -89,9 +102,31 @@ import UIKit
             items = newItems
             rebuildButtons()
         }
+        compactWidthConstraint.constant = CGFloat(newItems.count) * NativeBottomBar.compactButtonWidth + 16
         refreshAppearance()
         setVisible(true)
         loadAvatars()
+    }
+
+    /// Wechselt zwischen großer (Symbol + Beschriftung) und kompakter Leiste (nur Symbole).
+    func setCompact(_ compact: Bool, animated: Bool = true) {
+        guard compact != isCompact else { return }
+        isCompact = compact
+        heightConstraint.constant = compact ? NativeBottomBar.compactHeight : NativeBottomBar.barHeight
+        compactWidthConstraint.isActive = compact
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        guard animated, !reduceMotion, window != nil else {
+            refreshAppearance()
+            superview?.layoutIfNeeded()
+            return
+        }
+        UIView.transition(with: stack, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.refreshAppearance()
+        }
+        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.superview?.layoutIfNeeded()
+        }
     }
 
     private func sameStructure(_ lhs: [Item], _ rhs: [Item]) -> Bool {
@@ -119,6 +154,7 @@ import UIKit
 
     private func refreshAppearance() {
         let count = items.count
+        let compact = isCompact
         for index in 0..<buttons.count {
             let item = items[index]
             let button = buttons[index]
@@ -126,16 +162,16 @@ import UIKit
             var configuration = UIButton.Configuration.plain()
             if let avatar = avatars[item.imageURL], !item.imageURL.isEmpty {
                 let ring: UIColor? = item.selected ? LiquidGlass.accent : nil
-                configuration.image = NativeBottomBar.circularAvatar(avatar, diameter: 26, ring: ring).withRenderingMode(.alwaysOriginal)
+                configuration.image = NativeBottomBar.circularAvatar(avatar, diameter: compact ? 22 : 26, ring: ring).withRenderingMode(.alwaysOriginal)
             } else if item.selected, let filled = UIImage(systemName: symbol + ".fill") {
                 configuration.image = filled
             } else {
                 configuration.image = UIImage(systemName: symbol)
             }
-            configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+            configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: compact ? 18 : 20, weight: .semibold)
             configuration.imagePlacement = .top
-            configuration.imagePadding = 3
-            configuration.title = item.label.isEmpty ? nil : item.label
+            configuration.imagePadding = compact ? 0 : 3
+            configuration.title = (item.label.isEmpty || compact) ? nil : item.label
             configuration.titleLineBreakMode = .byTruncatingTail
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
                 var outgoing = incoming
@@ -143,9 +179,11 @@ import UIKit
                 return outgoing
             }
             configuration.baseForegroundColor = item.selected ? LiquidGlass.accent : UIColor.secondaryLabel
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
+            configuration.contentInsets = compact
+                ? NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2)
+                : NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
             configuration.background.backgroundColor = item.selected ? UIColor.label.withAlphaComponent(0.10) : UIColor.clear
-            configuration.background.cornerRadius = 26
+            configuration.background.cornerRadius = compact ? 17 : 26
             button.configuration = configuration
             button.accessibilityLabel = item.label.isEmpty ? nil : item.label
             if item.selected {
