@@ -50,13 +50,19 @@
     html[data-pinterest-clean-edge="true"] { padding-top: env(safe-area-inset-top, 0px) !important; box-sizing: border-box; }
     [data-pinterest-clean-top-bar="true"] {
       top: var(--pc-safe-top, env(safe-area-inset-top, 0px)) !important;
-      background: rgba(255, 255, 255, 0.42) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04) !important;
-      backdrop-filter: blur(28px) saturate(190%) brightness(1.04) !important;
-      border-radius: 0 0 26px 26px !important;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.6) !important;
+      clip-path: inset(var(--pc-clip, 0px) 0 0 0) !important;
     }
-    [data-pinterest-clean-top-bar="true"] > div, [data-pinterest-clean-top-bar="true"] > div > div { background-color: transparent !important; }
+    [data-pinterest-clean-top-bar-hidden="true"] { visibility: hidden !important; }
+    /* Merken-Auswahl ("Auf Pinnwand merken"): bildschirmfüllendes Overlay, unterhalb der Dynamic Island als Glas-Fläche. */
+    [data-pinterest-clean-overlay="true"] {
+      top: var(--pc-safe-top, 0px) !important;
+      height: calc(100% - var(--pc-safe-top, 0px)) !important; max-height: calc(100% - var(--pc-safe-top, 0px)) !important;
+      border-radius: 28px 28px 0 0 !important; overflow: hidden !important;
+      background: rgba(255, 255, 255, 0.58) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(190%) !important; backdrop-filter: blur(28px) saturate(190%) !important;
+      box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+    }
+    [data-pinterest-clean-overlay="true"] :is(div, section, ul, li, header, footer, form, nav):not(button):not([role="button"]) { background-color: transparent !important; }
     /* Liquid-Glass-Popups (Merken-/Board-Auswahl, Drei-Punkte-Menü): kleiner, schwebend, nahe am Knopf oder mittig. */
     [data-pinterest-clean-sheet="true"] { background-color: rgba(0, 0, 0, 0.16) !important; }
     [data-pinterest-clean-sheet-panel="true"] {
@@ -76,10 +82,6 @@
       background-color: transparent !important;
     }
     /* Merken-Hinweis ("Pin gemerkt auf ..."): über der nativen Leiste, als Liquid-Glass-Kapsel. */
-    [data-pinterest-clean-toast-host="true"] {
-      top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px) !important;
-      z-index: 2147483100 !important;
-    }
     [data-pinterest-clean-toast="true"] {
       border-radius: 26px !important; overflow: hidden !important;
       background: rgba(255, 255, 255, 0.42) !important;
@@ -94,10 +96,7 @@
     [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
     html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
-      [data-pinterest-clean-top-bar="true"] {
-        background: rgba(28, 28, 30, 0.46) !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.14) !important;
-      }
+      [data-pinterest-clean-overlay="true"] { background: rgba(28, 28, 30, 0.58) !important; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important; }
       [data-pinterest-clean-toast="true"] {
         background: rgba(28, 28, 30, 0.46) !important; border-color: rgba(255, 255, 255, 0.18) !important;
         color: #fff !important;
@@ -118,7 +117,7 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-top-bar="true"] {
+      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-overlay="true"] {
         background: Canvas !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       }
       [data-pinterest-clean-glass-bar="true"] {
@@ -891,6 +890,23 @@
     if (!edgeProbe.isConnected) document.documentElement.appendChild(edgeProbe);
     return edgeProbe.getBoundingClientRect().height;
   }
+  let layoutProbe = null;
+  // Höhe des Layout-Viewports (position:fixed). Sie ist größer als innerHeight, weil der WebView
+  // die obere Safe Area nur als Content-Inset führt.
+  function layoutHeight() {
+    if (!layoutProbe) {
+      layoutProbe = document.createElement('div');
+      layoutProbe.style.cssText = 'position:fixed;top:0;bottom:0;left:0;width:0;visibility:hidden;pointer-events:none;';
+    }
+    if (!layoutProbe.isConnected) document.documentElement.appendChild(layoutProbe);
+    const height = layoutProbe.getBoundingClientRect().height;
+    return height > 0 ? height : innerHeight;
+  }
+  function bottomInset() {
+    const value = parseFloat(document.documentElement.style.getPropertyValue('--pc-safe-bottom'));
+    return value >= 0 ? value : 34;
+  }
+  let lastTapAt = 0, saveTapAt = 0;
   function topInset() {
     const value = parseFloat(document.documentElement.style.getPropertyValue('--pc-safe-top'));
     return value > 0 ? value : safeTopInset();
@@ -916,7 +932,7 @@
     }
     const seen = new Set();
     for (const hit of hits) {
-      if (hit.closest('[role="dialog"], [aria-modal="true"], dialog, [data-pinterest-clean-sheet-panel], [data-pinterest-clean-toast-host], [' + GLASS_BAR + ']')) continue;
+      if (hit.closest('[role="dialog"], [aria-modal="true"], dialog, [data-pinterest-clean-sheet-panel], [data-pinterest-clean-overlay], [data-pinterest-clean-toast-host], [' + GLASS_BAR + ']')) continue;
       let best = null;
       for (let el = hit; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
         const position = getComputedStyle(el).position;
@@ -929,6 +945,21 @@
       seen.add(best);
       if (!best.hasAttribute(TOP_BAR_ATTR)) best.setAttribute(TOP_BAR_ATTR, 'true');
     }
+    // Markierte Leisten: Ist eine Leiste (z. B. die Kategorien) weggeschoben, darf sie nicht in den Bereich
+    // der Dynamic Island hineinragen. Dort soll nur der Blur des Feeds zu sehen sein.
+    let moving = false;
+    document.querySelectorAll('[' + TOP_BAR_ATTR + ']').forEach(el => {
+      const box = el.getBoundingClientRect();
+      const hidden = el.hasAttribute('data-pinterest-clean-top-bar-hidden');
+      const nowHidden = box.height < 1 || box.bottom <= inset + 2;
+      if (nowHidden && !hidden) el.setAttribute('data-pinterest-clean-top-bar-hidden', 'true');
+      else if (!nowHidden && hidden) el.removeAttribute('data-pinterest-clean-top-bar-hidden');
+      const clip = Math.max(0, Math.min(box.height, inset - box.top));
+      if (clip > 0.5 || el.style.getPropertyValue('--pc-clip')) el.style.setProperty('--pc-clip', Math.round(clip) + 'px');
+      if (box.top < inset - 1 && box.bottom > inset + 2) moving = true;
+    });
+    // Läuft Pinterests Ein-/Ausblend-Animation gerade, schnell erneut prüfen.
+    if (moving) setTimeout(scheduleTopBars, 40);
   }
   function updateTopEdge() { updateTopBars(); }
   // ---- Liquid-Glass-Popups ----
@@ -939,6 +970,13 @@
   const sheetAnchors = new WeakMap();
   const sheetHeights = new WeakMap();
   function rememberAnchor(event) {
+    lastTapAt = performance.now();
+    if (event.target instanceof Element) {
+      const tapped = event.target.closest('button, [role="button"], a, [tabindex]');
+      const text = tapped ? ((tapped.getAttribute('aria-label') || '') + ' ' + (tapped.textContent || '')).slice(0, 80) : '';
+      if (/save|speicher|merk|сохран|enregistr|guardar|salva/i.test(text) && !tapped.closest('[data-pinterest-clean-overlay]')) saveTapAt = performance.now();
+    }
+    if (performance.now() - saveTapAt < 12000) [500, 1300, 2500].forEach(delay => setTimeout(() => overlaySnapshot('tap+' + delay), delay));
     const target = event.target instanceof Element ? event.target.closest('button, [role="button"], a, [tabindex]') : null;
     if (!target || target.closest(SHEET_ROOTS)) return;
     const box = target.getBoundingClientRect();
@@ -969,7 +1007,7 @@
     return root.getBoundingClientRect().height >= 60 ? root : null;
   }
   function placeSheet(panel) {
-    const vw = innerWidth, vh = innerHeight;
+    const vw = innerWidth, vh = layoutHeight();
     const margin = 12, bottomReserve = 92;
     // Oben immer unterhalb der Dynamic Island/Statusleiste bleiben (plus Luft), egal wie WebKit die Safe Area meldet.
     const topReserve = Math.max(margin, safeTopInset() + 10);
@@ -1026,8 +1064,6 @@
   function updateSheets() {
     let roots;
     try { roots = Array.from(document.querySelectorAll(SHEET_ROOTS)); } catch (_) { return; }
-    const unnamed = findUnnamedSaveSheet();
-    if (unnamed && !roots.includes(unnamed)) roots.push(unnamed);
     for (const root of roots) {
       if (!root.isConnected) continue;
       if (root.parentElement?.closest(SHEET_ROOTS)) continue;
@@ -1091,29 +1127,44 @@
     }
     return host;
   }
+  // Hinweis über die native Leiste heben: per "translate" (verändert Pinterests eigenes transform nicht).
+  function liftToast(host) {
+    const target = layoutHeight() - bottomInset() - 2 - 64 - 14;
+    const current = host.__pcShift || 0;
+    const box = host.getBoundingClientRect();
+    const natural = box.bottom + current;
+    const shift = Math.max(0, Math.round(natural - target));
+    if (Math.abs(shift - current) < 2) return;
+    host.__pcShift = shift;
+    host.style.setProperty('translate', '0 -' + shift + 'px', 'important');
+  }
   function claimToast(host) {
-    if (host.hasAttribute(TOAST_HOST_ATTR)) return;
-    host.setAttribute(TOAST_HOST_ATTR, 'true');
-    findToastPanel(host).setAttribute(TOAST_ATTR, 'true');
+    if (!host.hasAttribute(TOAST_HOST_ATTR)) {
+      host.setAttribute(TOAST_HOST_ATTR, 'true');
+      findToastPanel(host).setAttribute(TOAST_ATTR, 'true');
+      [250, 700, 1500].forEach(delay => setTimeout(() => { if (host.isConnected && host.hasAttribute(TOAST_HOST_ATTR)) liftToast(host); }, delay));
+    }
+    liftToast(host);
   }
   function updateToasts() {
     if (!document.body) return;
+    const height = layoutHeight();
     const candidates = [];
     // a) bekannte Auszeichnung
     try {
       for (const el of document.querySelectorAll(TOAST_SELECTOR)) {
         if (el.closest(IGNORE_OVERLAY) || !(el.textContent || '').trim()) continue;
         const box = el.getBoundingClientRect();
-        if (box.width < 80 || box.height < 24 || box.height > 200 || box.top < innerHeight * 0.4) continue;
+        if (box.width < 80 || box.height < 24 || box.height > 200 || box.top < height * 0.4) continue;
         candidates.push(outermostFixed(el) || el);
       }
     } catch (_) {}
-    // b) Punkt-Test im unteren Bereich: ein fixiertes Element mit Text dort ist ein Hinweis, egal wie es heißt.
-    if (!candidates.length && lastAnchor && performance.now() - lastAnchor.at < 8000) {
-      for (const fromBottom of [36, 70, 104, 140]) {
+    // b) Punkt-Test im unteren Bereich kurz nach einem Tippen: ein fixiertes Element mit Text ist ein Hinweis.
+    if (!candidates.length && performance.now() - lastTapAt < 9000) {
+      outer: for (const fromBottom of [30, 60, 90, 120, 150]) {
         for (const fraction of [0.5, 0.25, 0.75]) {
           let hits = [];
-          try { hits = document.elementsFromPoint(innerWidth * fraction, innerHeight - fromBottom); } catch (_) {}
+          try { hits = document.elementsFromPoint(innerWidth * fraction, height - fromBottom); } catch (_) {}
           for (const hit of hits) {
             if (hit.closest(IGNORE_OVERLAY) || hit.closest('[' + TOAST_HOST_ATTR + ']')) continue;
             const host = outermostFixed(hit);
@@ -1123,16 +1174,61 @@
             if (!text || text.length > 160 || box.height > 120 || box.height < 24 || box.width > innerWidth * 0.95) continue;
             if (host.querySelector('input, textarea, video')) continue;
             candidates.push(host);
+            break outer;
           }
         }
-        if (candidates.length) break;
       }
     }
     for (const host of candidates) claimToast(host);
     document.querySelectorAll('[' + TOAST_HOST_ATTR + ']').forEach(host => {
       const gone = !host.isConnected || !(host.textContent || '').trim() || getComputedStyle(host).display === 'none';
-      if (gone) releaseToast(host);
+      if (gone) { host.style.removeProperty('translate'); host.__pcShift = 0; releaseToast(host); }
+      else liftToast(host);
     });
+  }
+  // ---- Merken-Auswahl als Overlay ----
+  const OVERLAY_ATTR = 'data-pinterest-clean-overlay';
+  function updateOverlays() {
+    if (!document.body) return;
+    document.querySelectorAll('[' + OVERLAY_ATTR + ']').forEach(el => {
+      if (el.getBoundingClientRect().height < 1 || getComputedStyle(el).display === 'none') el.removeAttribute(OVERLAY_ATTR);
+    });
+    if (!saveTapAt || performance.now() - saveTapAt > 9000 || document.querySelector('[' + OVERLAY_ATTR + ']')) return;
+    const height = layoutHeight();
+    for (const [fraction, y] of [[0.5, 3], [0.5, 14], [0.2, 30], [0.8, 30], [0.5, 50]]) {
+      let hits = [];
+      try { hits = document.elementsFromPoint(innerWidth * fraction, y); } catch (_) {}
+      for (const hit of hits) {
+        if (hit.closest('[' + GLASS_BAR + '], [data-pinterest-clean-top-bar], [data-pinterest-clean-toast-host]')) continue;
+        const host = outermostFixed(hit);
+        if (!host) continue;
+        const box = host.getBoundingClientRect();
+        if (box.top > 2 || box.height < height * 0.5 || box.width < innerWidth * 0.9) continue;
+        if (host.querySelector('[data-test-id="pin-closeup"], video, input[type="password"], input[type="email"]')) continue;
+        host.setAttribute(OVERLAY_ATTR, 'true');
+        return;
+      }
+    }
+  }
+  // Verlauf für die Fehlersuche: kurz nach Taps im Merken-Ablauf wird die Liste fixierter Elemente festgehalten.
+  const overlayHistory = [];
+  function overlaySnapshot(label) {
+    const rows = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (rows.length >= 120) break;
+      const cs = getComputedStyle(el);
+      const big = cs.position === 'absolute' && el.getBoundingClientRect().height > innerHeight * 0.5;
+      if (cs.position !== 'fixed' && cs.position !== 'sticky' && !big) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width < 20 || b.height < 10) continue;
+      const marks = Array.from(el.attributes).filter(a => a.name.indexOf('data-pinterest-clean-') === 0).map(a => a.name.slice(21)).join('+');
+      rows.push([el.tagName.toLowerCase(), el.getAttribute('data-test-id') || '', el.getAttribute('role') || '',
+        String(el.className || '').slice(0, 30), cs.position, 'z' + cs.zIndex, 'top:' + cs.top + ' bottom:' + cs.bottom + ' tr:' + cs.transform.slice(0, 30),
+        Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height),
+        marks, (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)].join(' | '));
+    }
+    overlayHistory.push('--- ' + label + ' @' + Math.round(performance.now()) + 'ms layoutH=' + Math.round(layoutHeight()) + '\n' + rows.join('\n'));
+    if (overlayHistory.length > 6) overlayHistory.shift();
   }
   window.__pinterestCleanDump = () => {
     const rows = [];
@@ -1149,7 +1245,7 @@
         marks, (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)].join(' | '));
     }
     return 'safeTopVar=' + document.documentElement.style.getPropertyValue('--pc-safe-top') + ' env=' + safeTopInset() +
-      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n');
+      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n') + '\n\n=== HISTORY ===\n' + overlayHistory.join('\n');
   };
   document.addEventListener('pointerdown', rememberAnchor, { capture: true, passive: true });
   document.addEventListener('click', rememberAnchor, { capture: true, passive: true });
@@ -1171,6 +1267,7 @@
     updateTopEdge();
     updateSheets();
     updateToasts();
+    updateOverlays();
     const cosmeticHidden = new Set();
     for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
@@ -1281,8 +1378,9 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-toast', 'data-pinterest-clean-toast-host'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-toast', 'data-pinterest-clean-toast-host', 'data-pinterest-clean-overlay', 'data-pinterest-clean-top-bar-hidden'].includes(record.attributeName)) return false;
       if (record.attributeName === 'style' && record.target.hasAttribute?.('data-pinterest-clean-sheet-panel')) return false;
+      if (record.attributeName === 'style' && (record.target.hasAttribute?.('data-pinterest-clean-toast-host') || record.target.hasAttribute?.('data-pinterest-clean-top-bar'))) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
       // Our completed packing writes are already covered by that scan. A
       // Pinterest height/position/style change differs from the recorded full
@@ -1324,7 +1422,7 @@
   window.addEventListener('pageshow', schedule);
   window.visualViewport?.addEventListener('resize', scheduleChrome);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { colourCache.clear(); lastPalette = ''; scheduleChrome(); });
-  document.addEventListener('transitionend', scheduleChrome, true);
+  document.addEventListener('transitionend', () => { scheduleChrome(); scheduleTopBars(); }, true);
   document.addEventListener('animationend', scheduleChrome, true);
   document.addEventListener('gesturestart', event => event.preventDefault(), { passive: false });
   document.addEventListener('gesturechange', event => event.preventDefault(), { passive: false });

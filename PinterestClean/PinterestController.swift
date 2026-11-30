@@ -510,7 +510,8 @@ import WebKit
     private func pushSafeTopToPage() {
         guard webView != nil else { return }
         let value = Int(max(appliedTopInset, view.safeAreaInsets.top).rounded())
-        webView.evaluateJavaScript("document.documentElement && document.documentElement.style.setProperty('--pc-safe-top','\(value)px');") { _, _ in }
+        let bottom = Int(view.safeAreaInsets.bottom.rounded())
+        webView.evaluateJavaScript("if (document.documentElement) { document.documentElement.style.setProperty('--pc-safe-top','\(value)px'); document.documentElement.style.setProperty('--pc-safe-bottom','\(bottom)px'); }") { _, _ in }
     }
     /// Beobachtet das Scrollen des WebViews, um die Bottom Bar zu verkleinern/zu vergrößern.
     private func observeScrolling() {
