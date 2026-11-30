@@ -67,9 +67,31 @@
     [data-pinterest-clean-sheet-panel="true"] :is(div, section, ul, li, header, footer, form, nav):not(button):not([role="button"]) {
       background-color: transparent !important;
     }
+    /* Merken-Hinweis ("Pin gemerkt auf ..."): über der nativen Leiste, als Liquid-Glass-Kapsel. */
+    [data-pinterest-clean-toast-host="true"] {
+      top: auto !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px) !important;
+      z-index: 2147483100 !important;
+    }
+    [data-pinterest-clean-toast="true"] {
+      border-radius: 26px !important; overflow: hidden !important;
+      background: rgba(255, 255, 255, 0.42) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04) !important;
+      backdrop-filter: blur(28px) saturate(190%) brightness(1.04) !important;
+      border: 1px solid rgba(255, 255, 255, 0.55) !important;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.20), 0 2px 8px rgba(0, 0, 0, 0.10),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -1px 0 rgba(255, 255, 255, 0.18) !important;
+      color: #111 !important;
+    }
+    [data-pinterest-clean-toast="true"] * { background-color: transparent !important; color: inherit !important; fill: currentColor; }
     [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
     html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
+      [data-pinterest-clean-toast="true"] {
+        background: rgba(28, 28, 30, 0.46) !important; border-color: rgba(255, 255, 255, 0.18) !important;
+        color: #fff !important;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+      }
       [data-pinterest-clean-sheet-panel="true"] {
         background: rgba(28, 28, 30, 0.46) !important;
         border-color: rgba(255, 255, 255, 0.18) !important;
@@ -84,7 +106,7 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      [data-pinterest-clean-sheet-panel="true"] {
+      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"] {
         background: Canvas !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       }
       [data-pinterest-clean-glass-bar="true"] {
@@ -939,8 +961,10 @@
   function placeSheet(panel) {
     const vw = innerWidth, vh = innerHeight;
     const margin = 12, bottomReserve = 92;
+    // Oben immer unterhalb der Dynamic Island/Statusleiste bleiben (plus Luft), egal wie WebKit die Safe Area meldet.
+    const topReserve = Math.max(margin, safeTopInset() + 10);
     const width = Math.min(340, vw - margin * 2);
-    const maxHeight = Math.max(160, Math.min(vh * 0.6, vh - margin - bottomReserve));
+    const maxHeight = Math.max(160, Math.min(vh * 0.6, vh - topReserve - bottomReserve));
     panel.style.setProperty('width', width + 'px', 'important');
     panel.style.setProperty('max-width', width + 'px', 'important');
     panel.style.setProperty('max-height', maxHeight + 'px', 'important');
@@ -948,14 +972,15 @@
     const height = Math.min(panel.getBoundingClientRect().height, maxHeight);
     const anchor = sheetAnchors.get(panel);
     let x = (vw - width) / 2;
-    let y = Math.max(margin, (vh - bottomReserve - height) / 2);
+    let y = Math.max(topReserve, topReserve + (vh - topReserve - bottomReserve - height) / 2);
     if (anchor) {
       x = Math.min(Math.max(margin, anchor.left + anchor.width / 2 - width / 2), vw - width - margin);
       const below = vh - bottomReserve - (anchor.top + anchor.height) - 8;
-      const above = anchor.top - margin - 8;
+      const above = anchor.top - topReserve - 8;
       if (below >= height) y = anchor.top + anchor.height + 8;
       else if (above >= height) y = anchor.top - 8 - height;
     }
+    y = Math.min(Math.max(y, topReserve), Math.max(topReserve, vh - bottomReserve - height));
     panel.style.setProperty('left', Math.round(x) + 'px', 'important');
     panel.style.setProperty('top', Math.round(y) + 'px', 'important');
     // Liegt ein Vorfahre mit Transform darüber, ist „fixed“ relativ zu ihm: Abweichung ausgleichen,
@@ -1003,6 +1028,37 @@
       if (Math.abs(current - previous) > 2) placeSheet(panel);
     }
   }
+  // ---- Merken-Hinweis (Toast) ----
+  const TOAST_SELECTOR = '[data-test-id*="toast" i], [data-test-id*="snackbar" i], [role="alert"], [role="status"]';
+  const TOAST_ATTR = 'data-pinterest-clean-toast';
+  const TOAST_HOST_ATTR = 'data-pinterest-clean-toast-host';
+  function releaseToast(el) {
+    el.removeAttribute(TOAST_ATTR);
+    el.querySelectorAll('[' + TOAST_HOST_ATTR + ']').forEach(h => h.removeAttribute(TOAST_HOST_ATTR));
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) n.removeAttribute(TOAST_HOST_ATTR);
+  }
+  function updateToasts() {
+    let found;
+    try { found = Array.from(document.querySelectorAll(TOAST_SELECTOR)); } catch (_) { return; }
+    const active = [];
+    for (const el of found) {
+      if (!el.isConnected || el.closest('[' + GLASS_BAR + '], [data-pinterest-clean-sheet-panel], [role="dialog"], [aria-modal="true"]')) continue;
+      if (active.some(a => a.contains(el))) continue;
+      if (!(el.textContent || '').trim()) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width < 80 || box.height < 24 || box.height > 160 || box.width > innerWidth || box.top < innerHeight * 0.4) continue;
+      active.push(el);
+      if (!el.hasAttribute(TOAST_ATTR)) el.setAttribute(TOAST_ATTR, 'true');
+      let host = null;
+      let depth = 0;
+      for (let n = el; n && n !== document.body && n !== document.documentElement && depth < 7; n = n.parentElement, depth++) {
+        if (getComputedStyle(n).position === 'fixed') host = n;
+      }
+      if (!host) host = el;
+      if (!host.hasAttribute(TOAST_HOST_ATTR)) host.setAttribute(TOAST_HOST_ATTR, 'true');
+    }
+    document.querySelectorAll('[' + TOAST_ATTR + ']').forEach(el => { if (!active.includes(el)) releaseToast(el); });
+  }
   document.addEventListener('pointerdown', rememberAnchor, { capture: true, passive: true });
   document.addEventListener('click', rememberAnchor, { capture: true, passive: true });
   function update() {
@@ -1022,6 +1078,7 @@
     syncNativeBar(false);
     updateTopEdge();
     updateSheets();
+    updateToasts();
     const cosmeticHidden = new Set();
     for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}
@@ -1132,7 +1189,7 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-toast', 'data-pinterest-clean-toast-host'].includes(record.attributeName)) return false;
       if (record.attributeName === 'style' && record.target.hasAttribute?.('data-pinterest-clean-sheet-panel')) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
       // Our completed packing writes are already covered by that scan. A

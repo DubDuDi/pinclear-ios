@@ -29,6 +29,7 @@ import UIKit
     private(set) var isCompact = false
     private var heightConstraint: NSLayoutConstraint!
     private var compactWidthConstraint: NSLayoutConstraint!
+    private var transitionToken = 0
 
     private let surface: UIVisualEffectView = LiquidGlass.makeSurface(shape: .capsule, interactive: true)
     private let stack = UIStackView()
@@ -109,23 +110,38 @@ import UIKit
     }
 
     /// Wechselt zwischen großer (Symbol + Beschriftung) und kompakter Leiste (nur Symbole).
+    ///
+    /// Zweiphasig, damit nichts "verschmiert": Erst blendet der Inhalt aus, dann ändern sich
+    /// Größe und Beschriftungen unsichtbar mit einer Feder-Animation der Glas-Kapsel, danach blendet
+    /// der Inhalt wieder ein. So sieht man nie Buttons, die während der Breitenänderung umsortiert werden.
     func setCompact(_ compact: Bool, animated: Bool = true) {
         guard compact != isCompact else { return }
         isCompact = compact
-        heightConstraint.constant = compact ? NativeBottomBar.compactHeight : NativeBottomBar.barHeight
-        compactWidthConstraint.isActive = compact
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        guard animated, !reduceMotion, window != nil else {
+        transitionToken &+= 1
+        let token = transitionToken
+        let applyState = { [self] in
+            heightConstraint.constant = compact ? NativeBottomBar.compactHeight : NativeBottomBar.barHeight
+            compactWidthConstraint.isActive = compact
             refreshAppearance()
+        }
+        guard animated, !UIAccessibility.isReduceMotionEnabled, window != nil else {
+            applyState()
+            stack.alpha = 1
             superview?.layoutIfNeeded()
             return
         }
-        UIView.transition(with: stack, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.refreshAppearance()
-        }
-        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.superview?.layoutIfNeeded()
+        UIView.animate(withDuration: 0.09, delay: 0, options: [.curveEaseIn, .beginFromCurrentState, .allowUserInteraction]) {
+            self.stack.alpha = 0
+        } completion: { [weak self] _ in
+            guard let self, token == self.transitionToken else { return }
+            applyState()
+            UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.superview?.layoutIfNeeded()
+            }
+            UIView.animate(withDuration: 0.16, delay: 0.18, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.stack.alpha = 1
+            }
         }
     }
 
