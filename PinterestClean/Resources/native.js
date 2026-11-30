@@ -65,6 +65,14 @@
       }
     }
   `;
+  // Vorab-Verstecken der Web-Leiste (aus dem letzten Seitenaufbau), damit sie bei einem
+  // Neuladen nicht aufblitzt. Das Muster wird streng geprüft.
+  try {
+    const savedHint = sessionStorage.getItem('pinterestCleanBarHint') || '';
+    if (window.webkit?.messageHandlers?.bottomBar && /^(\[data-test-id="[A-Za-z0-9_-]{1,80}"\]|#[A-Za-z][A-Za-z0-9_-]{0,80})$/.test(savedHint)) {
+      style.textContent += '\n' + savedHint + ' { visibility: hidden !important; pointer-events: none !important; }\n';
+    }
+  } catch (_) {}
   const pixel = document.createElement('canvas');
   pixel.width = pixel.height = 1;
   const context = pixel.getContext('2d', { willReadFrequently: true });
@@ -678,6 +686,8 @@
   let barItems = [];
   let barSignature = '';
   let barSyncedAt = 0;
+  let barEmptyTimer = 0;
+  let barUrgentAt = 0;
   function barHandler() { return window.webkit?.messageHandlers?.[BAR_HANDLER] || null; }
   function isVisibleBox(el) {
     const box = el.getBoundingClientRect();
@@ -696,6 +706,15 @@
     const link = el.closest('a[href]') || el.querySelector('a[href]');
     if (!link) return '';
     try { return new URL(link.href, location.href).pathname.slice(0, 120); } catch (_) { return ''; }
+  }
+  // Profilbild (Avatar) des Eintrags, falls vorhanden; nur Pinterest-Bild-Hosts.
+  function barAvatarOf(el) {
+    const img = el.querySelector('img[src]');
+    if (!img || !img.complete || img.naturalWidth < 8) return '';
+    const box = img.getBoundingClientRect();
+    if (box.width < 12 || Math.abs(box.width - box.height) > 4) return '';
+    const source = img.currentSrc || img.src || '';
+    return /^https:\/\/[^/]*pinimg\.com\//.test(source) ? source.slice(0, 300) : '';
   }
   function isMarkedSelected(el) {
     for (const name of ['aria-current', 'aria-selected', 'aria-pressed']) {
@@ -732,51 +751,73 @@
   function reportBar(items) {
     const handler = barHandler();
     if (!handler) return;
+    if (items.length) { clearTimeout(barEmptyTimer); barEmptyTimer = 0; }
     const signature = JSON.stringify(items);
     if (signature === barSignature) return;
     barSignature = signature;
     try { handler.postMessage({ items }); } catch (_) {}
+  }
+  // Beim Seitenwechsel fehlt die Leiste für einen Moment: Die native Leiste bleibt stehen
+  // und verschwindet erst, wenn sie wirklich nicht wieder auftaucht.
+  function reportBarEmptyLater() {
+    if (barEmptyTimer) return;
+    barEmptyTimer = setTimeout(() => {
+      barEmptyTimer = 0;
+      if (!(glassBar && glassBar.isConnected)) reportBar([]);
+    }, 450);
   }
   function releaseNativeBar() {
     document.querySelectorAll('[' + NATIVE_HIDDEN + ']').forEach(el => el.removeAttribute(NATIVE_HIDDEN));
     document.documentElement.removeAttribute('data-pinterest-clean-native-bar');
     barItems = [];
   }
+  function rememberBarHint(bar) {
+    // Erlaubt, die Web-Leiste beim nächsten Seitenaufbau schon vor der Erkennung zu verstecken.
+    const testId = bar.getAttribute('data-test-id');
+    const id = bar.getAttribute('id');
+    let hint = '';
+    if (testId && /^[A-Za-z0-9_-]{1,80}$/.test(testId)) hint = '[data-test-id="' + testId + '"]';
+    else if (id && /^[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(id)) hint = '#' + id;
+    try { if (hint) sessionStorage.setItem('pinterestCleanBarHint', hint); } catch (_) {}
+  }
   function syncNativeBar(force) {
     if (!barHandler()) return;
     const now = performance.now();
     if (!force && now - barSyncedAt < 150) return;
     barSyncedAt = now;
-    if (!glassBar || !glassBar.isConnected) { releaseNativeBar(); reportBar([]); return; }
+    if (!glassBar || !glassBar.isConnected) { releaseNativeBar(); reportBarEmptyLater(); return; }
     const nodes = collectBarItems(glassBar);
-    if (nodes.length < 3) { releaseNativeBar(); reportBar([]); return; }
+    if (nodes.length < 3) { releaseNativeBar(); reportBarEmptyLater(); return; }
+    // Sofort verstecken, bevor irgendetwas gemalt wird.
+    if (glassBar.getAttribute(NATIVE_HIDDEN) !== 'true') glassBar.setAttribute(NATIVE_HIDDEN, 'true');
+    document.documentElement.setAttribute('data-pinterest-clean-native-bar', 'true');
     barItems = nodes;
     const hrefs = nodes.map(barHrefOf);
     let selected = nodes.map(isMarkedSelected);
     if (!selected.some(Boolean)) selected = selectByPath(hrefs);
-    reportBar(nodes.map((node, index) => ({ label: barLabelOf(node), href: hrefs[index], selected: selected[index] })));
-    if (glassBar.getAttribute(NATIVE_HIDDEN) !== 'true') glassBar.setAttribute(NATIVE_HIDDEN, 'true');
-    document.documentElement.setAttribute('data-pinterest-clean-native-bar', 'true');
+    reportBar(nodes.map((node, index) => ({
+      label: barLabelOf(node), href: hrefs[index], selected: selected[index], image: barAvatarOf(node)
+    })));
+    rememberBarHint(glassBar);
+  }
+  // Wird direkt im MutationObserver aufgerufen (noch vor dem nächsten Malen), damit eine neu
+  // aufgebaute Pinterest-Leiste nie auch nur kurz sichtbar ist.
+  function urgentBarCheck() {
+    if (!barHandler()) return;
+    const now = performance.now();
+    if (now - barUrgentAt < 120) return;
+    barUrgentAt = now;
+    updateGlassBar(true);
+    syncNativeBar(true);
   }
   window.__pinterestCleanTapBar = index => {
     const target = barItems[index];
     if (!target || !target.isConnected) { updateGlassBar(true); syncNativeBar(true); return false; }
-    const before = location.pathname + location.search;
     target.click();
-    const link = target.closest('a[href]') || target.querySelector('a[href]');
-    setTimeout(() => {
-      if (link && location.pathname + location.search === before) {
-        try {
-          const url = new URL(link.href, location.href);
-          if (url.origin === location.origin && url.pathname + url.search !== before) location.assign(url.href);
-        } catch (_) {}
-      }
-      barSignature = '';
-      schedule();
-    }, 700);
+    // Kein erzwungenes Neuladen: Pinterest wechselt die Seite selbst (auch wenn es etwas dauert).
+    setTimeout(() => { barSignature = ''; schedule(); }, 500);
     return true;
   };
-  window.addEventListener('pagehide', () => { releaseNativeBar(); reportBar([]); });
   // ---- Inhalt unter der Statusleiste ----
   const EDGE_ATTR = 'data-pinterest-clean-edge';
   const TOP_BAR_ATTR = 'data-pinterest-clean-top-bar';
@@ -796,27 +837,35 @@
     let needsShift = false;
     const marked = document.querySelector('[' + TOP_BAR_ATTR + ']');
     if (marked && marked.isConnected) needsShift = true;
-    let found = false;
-    for (const fraction of [0.5, 0.25, 0.75]) {
-      let stack = [];
-      try { stack = document.elementsFromPoint(innerWidth * fraction, 2); } catch (_) {}
-      for (const hit of stack) {
-        for (let el = hit; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-          if (el.closest('[role="dialog"], [aria-modal="true"], dialog')) break;
-          const position = getComputedStyle(el).position;
-          if (position !== 'fixed' && position !== 'sticky') continue;
-          const box = el.getBoundingClientRect();
-          if (box.width < innerWidth * 0.6 || box.height < 30 || box.height > 220 || box.top > inset) continue;
-          found = true;
-          if (el.hasAttribute(TOP_BAR_ATTR)) { needsShift = true; } else if (box.top < inset - 1) {
-            el.setAttribute(TOP_BAR_ATTR, 'true');
-            needsShift = true;
-          }
-          break;
-        }
-        if (found) break;
+    // Kopfzeile finden: Punkte knapp unterhalb der Statusleiste treffen Logo und Suchleiste;
+    // von dort wird zum äußersten fixierten/klebenden Container hochgelaufen.
+    const hits = [];
+    for (const fraction of [0.08, 0.5, 0.92, 0.25, 0.75]) {
+      for (const y of [inset + 14, 3]) {
+        try { hits.push(...document.elementsFromPoint(innerWidth * fraction, y)); } catch (_) {}
       }
-      if (found) break;
+    }
+    try { document.querySelectorAll('header, [role="banner"], [data-test-id*="header" i]').forEach(el => hits.push(el)); } catch (_) {}
+    let found = false;
+    const seen = new Set();
+    for (const hit of hits) {
+      let best = null;
+      for (let el = hit; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+        if (el.closest('[role="dialog"], [aria-modal="true"], dialog')) { best = null; break; }
+        const position = getComputedStyle(el).position;
+        if (position !== 'fixed' && position !== 'sticky') continue;
+        const box = el.getBoundingClientRect();
+        if (box.width < innerWidth * 0.6 || box.height < 30 || box.height > 240 || box.top > inset + 2) continue;
+        best = { el, box };
+      }
+      if (!best || seen.has(best.el)) continue;
+      seen.add(best.el);
+      found = true;
+      if (best.el.hasAttribute(TOP_BAR_ATTR)) needsShift = true;
+      else if (best.box.top < inset - 1) {
+        best.el.setAttribute(TOP_BAR_ATTR, 'true');
+        needsShift = true;
+      }
     }
     // Ohne erkennbare obere Leiste (z. B. Pin-Ansicht) ebenfalls nach unten setzen,
     // damit der erste Inhalt nicht unter der Uhrzeit beginnt.
@@ -941,6 +990,7 @@
     schedule();
   };
   const observer = new MutationObserver(records => {
+    if (barHandler() && (!glassBar || !glassBar.isConnected)) urgentBarCheck();
     const affected = new Set();
     let gridChanged = false;
     const addGridNodes = node => {

@@ -499,7 +499,8 @@ import WebKit
                 let rawLabel: String = (entry["label"] as? String) ?? ""
                 let rawHref: String = (entry["href"] as? String) ?? ""
                 let selected: Bool = (entry["selected"] as? Bool) ?? false
-                parsed.append(NativeBottomBar.Item(label: String(rawLabel.prefix(28)), href: String(rawHref.prefix(120)), selected: selected))
+                let rawImage: String = (entry["image"] as? String) ?? ""
+                parsed.append(NativeBottomBar.Item(label: String(rawLabel.prefix(28)), href: String(rawHref.prefix(120)), selected: selected, imageURL: String(rawImage.prefix(300))))
             }
         }
         bottomBar.update(parsed)

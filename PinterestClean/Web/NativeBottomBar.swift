@@ -11,6 +11,7 @@ import UIKit
         let label: String
         let href: String
         let selected: Bool
+        var imageURL: String = ""
     }
 
     private struct SymbolRule {
@@ -26,6 +27,8 @@ import UIKit
     private let stack = UIStackView()
     private var items: [Item] = []
     private var buttons: [UIButton] = []
+    private var avatars: [String: UIImage] = [:]
+    private var avatarLoads: Set<String> = []
 
     private static let symbolRules: [SymbolRule] = [
         SymbolRule(keys: ["notification", "benachricht", "neuigkeit", "updates", "alert"], symbol: "bell"),
@@ -88,6 +91,7 @@ import UIKit
         }
         refreshAppearance()
         setVisible(true)
+        loadAvatars()
     }
 
     private func sameStructure(_ lhs: [Item], _ rhs: [Item]) -> Bool {
@@ -120,7 +124,10 @@ import UIKit
             let button = buttons[index]
             let symbol = NativeBottomBar.symbolName(for: item, index: index, count: count)
             var configuration = UIButton.Configuration.plain()
-            if item.selected, let filled = UIImage(systemName: symbol + ".fill") {
+            if let avatar = avatars[item.imageURL], !item.imageURL.isEmpty {
+                let ring: UIColor? = item.selected ? LiquidGlass.accent : nil
+                configuration.image = NativeBottomBar.circularAvatar(avatar, diameter: 26, ring: ring).withRenderingMode(.alwaysOriginal)
+            } else if item.selected, let filled = UIImage(systemName: symbol + ".fill") {
                 configuration.image = filled
             } else {
                 configuration.image = UIImage(systemName: symbol)
@@ -172,6 +179,61 @@ import UIKit
         guard index >= 0, index < items.count else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         onSelect?(index)
+    }
+
+    // MARK: - Profilbild
+
+    private func loadAvatars() {
+        for item in items where !item.imageURL.isEmpty {
+            let key = item.imageURL
+            if avatars[key] != nil || avatarLoads.contains(key) { continue }
+            guard let url = URL(string: key), let host = NavigationPolicy.secureHost(url),
+                  host == "pinimg.com" || host.hasSuffix(".pinimg.com") else { continue }
+            avatarLoads.insert(key)
+            Task { [weak self] in
+                let image = await NativeBottomBar.fetchAvatar(url)
+                guard let self else { return }
+                self.avatarLoads.remove(key)
+                guard let image else { return }
+                self.avatars[key] = image
+                self.refreshAppearance()
+            }
+        }
+    }
+
+    private nonisolated static func fetchAvatar(_ url: URL) async -> UIImage? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              data.count < 2_000_000 else { return nil }
+        return UIImage(data: data)
+    }
+
+    private static func circularAvatar(_ image: UIImage, diameter: CGFloat, ring: UIColor?) -> UIImage {
+        let size = CGSize(width: diameter, height: diameter)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            let bounds = CGRect(origin: .zero, size: size)
+            let photoRect = bounds.insetBy(dx: 2, dy: 2)
+            let scale = max(photoRect.width / image.size.width, photoRect.height / image.size.height)
+            let width = image.size.width * scale
+            let height = image.size.height * scale
+            let fillRect = CGRect(x: photoRect.midX - width / 2, y: photoRect.midY - height / 2, width: width, height: height)
+            let cg = context.cgContext
+            cg.saveGState()
+            UIBezierPath(ovalIn: photoRect).addClip()
+            image.draw(in: fillRect)
+            cg.restoreGState()
+            if let ring {
+                ring.setStroke()
+                let path = UIBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+                path.lineWidth = 2
+                path.stroke()
+            }
+        }
     }
 
     // MARK: - Symbole
