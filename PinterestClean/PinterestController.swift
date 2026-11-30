@@ -503,6 +503,14 @@ import WebKit
         scroll.contentInset.top = inset
         scroll.verticalScrollIndicatorInsets.top = inset
         if wasAtTop { scroll.contentOffset.y = -inset }
+        pushSafeTopToPage()
+    }
+    /// Meldet die obere Safe Area als CSS-Variable `--pc-safe-top` an die Seite, damit fixierte und
+    /// klebende Kopfzeilen (Pinnwand-Titel, Kategorien) beim Scrollen unter der Dynamic Island bleiben.
+    private func pushSafeTopToPage() {
+        guard webView != nil else { return }
+        let value = Int(max(appliedTopInset, view.safeAreaInsets.top).rounded())
+        webView.evaluateJavaScript("document.documentElement && document.documentElement.style.setProperty('--pc-safe-top','\(value)px');") { _, _ in }
     }
     /// Beobachtet das Scrollen des WebViews, um die Bottom Bar zu verkleinern/zu vergrößern.
     private func observeScrolling() {
@@ -649,6 +657,7 @@ import WebKit
             }
         })
         alert.addAction(UIAlertAction(title: "Ad filter diagnostics", style: .default) { [weak self] _ in self?.showFilterDiagnostics() })
+        alert.addAction(UIAlertAction(title: "Copy overlay debug info", style: .default) { [weak self] _ in self?.copyOverlayDebugInfo() })
         alert.addAction(UIAlertAction(title: "Reload Pinterest", style: .default) { [weak self] _ in self?.reload() })
         if webView.canGoBack { alert.addAction(UIAlertAction(title: "Back", style: .default) { [weak self] _ in self?.webView.goBack() }) }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -656,6 +665,19 @@ import WebKit
         let anchor = settingsAnchor == .zero ? CGPoint(x: view.bounds.midX, y: view.bounds.midY) : settingsAnchor
         alert.popoverPresentationController?.sourceRect = CGRect(x: anchor.x, y: anchor.y, width: 1, height: 1)
         present(alert, animated: true)
+    }
+    /// Kopiert eine Liste der fixierten/klebenden Elemente der aktuellen Seite (Popups, Toasts, Kopfzeilen)
+    /// in die Zwischenablage, damit Layout-Probleme gezielt behoben werden können.
+    private func copyOverlayDebugInfo() {
+        webView.evaluateJavaScript("window.__pinterestCleanDump ? window.__pinterestCleanDump() : 'no dump available'", in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
+            guard let self else { return }
+            var text = "no result"
+            if case .success(let value) = result, let string = value as? String { text = string }
+            UIPasteboard.general.string = text
+            let alert = UIAlertController(title: "Copied", message: "Overlay debug info is in the clipboard.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+        }
     }
     private func showFilterDiagnostics() {
         webView.evaluateJavaScript("JSON.stringify(window.__pinterestCleanFilterDebug || null)", in: nil, in: .world(name: "PinterestCleanPresentation")) { [weak self] result in
@@ -835,11 +857,13 @@ import WebKit
         guard navigation === presentationNavigation, chrome.commitDocumentNavigation(presentationNavigationEpoch) else { return }
         bindCommittedPresentation(navigationEpoch: presentationNavigationEpoch)
         (webView as? PinterestWebView)?.lockZoom()
+        pushSafeTopToPage()
         recordLaunchMetric("firstCommitSeconds")
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard navigation === presentationNavigation else { return }
         (webView as? PinterestWebView)?.lockZoom()
+        pushSafeTopToPage()
         pageFinished = true
         chrome.finishDocumentNavigation(presentationNavigationEpoch)
         if webView.url.map(NavigationPolicy.isPinterestContent) == true {
