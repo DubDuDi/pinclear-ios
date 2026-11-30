@@ -49,12 +49,9 @@
     /* Inhalt reicht unter die Statusleiste; obere fixierte Leiste wird um die Safe Area nach unten gesetzt. */
     html[data-pinterest-clean-edge="true"] { padding-top: env(safe-area-inset-top, 0px) !important; box-sizing: border-box; }
     [data-pinterest-clean-top-bar="true"] {
-      top: var(--pc-top-shift, 0px) !important;
+      top: calc(var(--pc-top-shift, 0px) - 10px) !important;
       clip-path: inset(var(--pc-clip, 0px) 0 0 0) !important;
-      background: rgba(255, 255, 255, 0.62) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(160%) !important; backdrop-filter: blur(18px) saturate(160%) !important;
     }
-    [data-pinterest-clean-top-bar="true"] > div, [data-pinterest-clean-top-bar="true"] > div > div { background-color: transparent !important; }
     [data-pinterest-clean-top-bar-hidden="true"] { visibility: hidden !important; }
     /* Merken-Auswahl ("Auf Pinnwand merken"): bildschirmfüllendes Overlay, unterhalb der Dynamic Island als Glas-Fläche. */
     [data-pinterest-clean-overlay="true"] {
@@ -96,10 +93,10 @@
       color: #111 !important;
     }
     [data-pinterest-clean-toast="true"] * { background-color: transparent !important; color: inherit !important; fill: currentColor; }
+    [data-pinterest-clean-toast-block="true"] { visibility: hidden !important; pointer-events: none !important; }
     [data-pinterest-clean-native-hidden="true"] { visibility: hidden !important; pointer-events: none !important; }
     html[data-pinterest-clean-native-bar="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px) !important; }
     @media (prefers-color-scheme: dark) {
-      [data-pinterest-clean-top-bar="true"] { background: rgba(28, 28, 30, 0.62) !important; }
       [data-pinterest-clean-overlay="true"] { background: rgba(28, 28, 30, 0.58) !important; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important; }
       [data-pinterest-clean-toast="true"] {
         background: rgba(28, 28, 30, 0.46) !important; border-color: rgba(255, 255, 255, 0.18) !important;
@@ -121,7 +118,7 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-overlay="true"], [data-pinterest-clean-top-bar="true"] {
+      [data-pinterest-clean-sheet-panel="true"], [data-pinterest-clean-toast="true"], [data-pinterest-clean-overlay="true"] {
         background: Canvas !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
       }
       [data-pinterest-clean-glass-bar="true"] {
@@ -959,7 +956,7 @@
     // Markierte Leisten: Ist eine Leiste (z. B. die Kategorien) weggeschoben, darf sie nicht in den Bereich
     // der Dynamic Island hineinragen. Dort soll nur der Blur des Feeds zu sehen sein.
     let moving = false;
-    const shift = topShift();
+    const shift = Math.max(0, topShift() - 10);
     document.querySelectorAll('[' + TOP_BAR_ATTR + ']').forEach(el => {
       const box = el.getBoundingClientRect();
       const hidden = el.hasAttribute('data-pinterest-clean-top-bar-hidden');
@@ -983,6 +980,8 @@
   const sheetHeights = new WeakMap();
   function rememberAnchor(event) {
     lastTapAt = performance.now();
+    if (performance.now() - saveTapAt < 25000) [400, 1000, 2000, 3500].forEach(delay => setTimeout(schedule, delay));
+    if (event.target instanceof Element && event.target.closest('[data-pinterest-clean-overlay], [role="dialog"]') && performance.now() - saveTapAt < 25000) saveTapAt = performance.now();
     if (event.target instanceof Element) {
       const tapped = event.target.closest('button, [role="button"], a, [tabindex]');
       const text = tapped ? ((tapped.getAttribute('aria-label') || '') + ' ' + (tapped.textContent || '')).slice(0, 80) : '';
@@ -1151,13 +1150,10 @@
     host.__pcShift = shift;
     host.style.setProperty('translate', '0 -' + shift + 'px', 'important');
   }
+  // Der Hinweis "Pin gemerkt auf ..." liegt hinter der nativen Leiste und lässt sich nicht zuverlässig verschieben:
+  // Er wird stattdessen ausgeblendet.
   function claimToast(host) {
-    if (!host.hasAttribute(TOAST_HOST_ATTR)) {
-      host.setAttribute(TOAST_HOST_ATTR, 'true');
-      findToastPanel(host).setAttribute(TOAST_ATTR, 'true');
-      [250, 700, 1500].forEach(delay => setTimeout(() => { if (host.isConnected && host.hasAttribute(TOAST_HOST_ATTR)) liftToast(host); }, delay));
-    }
-    liftToast(host);
+    if (!host.hasAttribute('data-pinterest-clean-toast-block')) host.setAttribute('data-pinterest-clean-toast-block', 'true');
   }
   function updateToasts() {
     if (!document.body) return;
@@ -1173,7 +1169,7 @@
       }
     } catch (_) {}
     // b) Text-Suche kurz nach dem Tippen auf Merken: kleine Kapsel im unteren Bereich mit "Gemerkt auf ..." o. ä.
-    if (!candidates.length && performance.now() - saveTapAt < 9000) {
+    if (!candidates.length && performance.now() - saveTapAt < 25000) {
       const lowest = height - screenOffset() - 220;
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       let node, visited = 0;
@@ -1193,11 +1189,6 @@
       }
     }
     for (const host of candidates) claimToast(host);
-    document.querySelectorAll('[' + TOAST_HOST_ATTR + ']').forEach(host => {
-      const gone = !host.isConnected || !(host.textContent || '').trim() || getComputedStyle(host).display === 'none';
-      if (gone) { host.style.removeProperty('translate'); host.__pcShift = 0; releaseToast(host); }
-      else liftToast(host);
-    });
   }
   // ---- Merken-Auswahl als Overlay ----
   const OVERLAY_ATTR = 'data-pinterest-clean-overlay';
@@ -1403,7 +1394,7 @@
     };
     const meaningful = records.filter(record => {
       if (record.type !== 'attributes') return true;
-      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-toast', 'data-pinterest-clean-toast-host', 'data-pinterest-clean-overlay', 'data-pinterest-clean-top-bar-hidden'].includes(record.attributeName)) return false;
+      if (['data-pinterest-clean-hidden', 'data-pinterest-clean-masonry', 'data-pinterest-clean-native-hidden', 'data-pinterest-clean-glass-bar', 'data-pinterest-clean-glass-wrap', 'data-pinterest-clean-native-bar', 'data-pinterest-clean-glass', 'data-pinterest-clean-edge', 'data-pinterest-clean-top-bar', 'data-pinterest-clean-sheet', 'data-pinterest-clean-sheet-panel', 'data-pinterest-clean-toast', 'data-pinterest-clean-toast-host', 'data-pinterest-clean-overlay', 'data-pinterest-clean-top-bar-hidden', 'data-pinterest-clean-toast-block'].includes(record.attributeName)) return false;
       if (record.attributeName === 'style' && record.target.hasAttribute?.('data-pinterest-clean-sheet-panel')) return false;
       if (record.attributeName === 'style' && (record.target.hasAttribute?.('data-pinterest-clean-toast-host') || record.target.hasAttribute?.('data-pinterest-clean-top-bar'))) return false;
       if (record.oldValue === record.target.getAttribute(record.attributeName)) return false;
