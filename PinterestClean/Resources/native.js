@@ -28,6 +28,34 @@
     [data-pinterest-clean-masonry="true"] { transition: none !important; animation: none !important; }
     [role="dialog"]:has([data-test-id="appUpsell-iframe"]),
     [data-test-id="appUpsell-iframe"] { display: none !important; }
+    /* Liquid-Glass-Look für die untere Leiste: schwebende Kapsel mit echtem Backdrop-Blur. */
+    [data-pinterest-clean-glass-bar="true"] {
+      left: 16px !important; right: 16px !important; width: auto !important; max-width: none !important;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
+      border-radius: 32px !important; overflow: hidden !important;
+      background: rgba(255, 255, 255, 0.34) !important;
+      -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.04) !important;
+      backdrop-filter: blur(24px) saturate(190%) brightness(1.04) !important;
+      border: 1px solid rgba(255, 255, 255, 0.55) !important;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -1px 0 rgba(255, 255, 255, 0.18) !important;
+      transform: translateZ(0);
+    }
+    [data-pinterest-clean-glass-wrap="true"] { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+    html[data-pinterest-clean-glass="true"] body { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px) !important; }
+    @media (prefers-color-scheme: dark) {
+      [data-pinterest-clean-glass-bar="true"] {
+        background: rgba(28, 28, 30, 0.38) !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+      }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      [data-pinterest-clean-glass-bar="true"] {
+        background: Canvas !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+      }
+    }
   `;
   const pixel = document.createElement('canvas');
   pixel.width = pixel.height = 1;
@@ -564,6 +592,56 @@
       reportChrome();
     });
   }
+  // Findet die fixierte untere Navigationsleiste ohne feste Selektoren (Pinterest ändert sein
+  // Markup häufig): Das oberste fixierte, breite, flache Element am unteren Rand mit mehreren
+  // Bedienelementen bekommt den Glas-Look. Dialoge/Sheets werden ausgeschlossen.
+  const GLASS_BAR = 'data-pinterest-clean-glass-bar';
+  const GLASS_WRAP = 'data-pinterest-clean-glass-wrap';
+  let glassBar = null;
+  let glassBarCheckedAt = 0;
+  const interactiveSelector = 'a[href], button, [role="button"], [role="tab"], [role="link"]';
+  function clearGlassBar() {
+    if (glassBar) {
+      glassBar.removeAttribute(GLASS_BAR);
+      glassBar.querySelectorAll('[' + GLASS_WRAP + ']').forEach(el => el.removeAttribute(GLASS_WRAP));
+    }
+    glassBar = null;
+    document.documentElement.removeAttribute('data-pinterest-clean-glass');
+  }
+  function isGlassBarCandidate(el, alreadyMarked) {
+    if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) return false;
+    if (el.closest('[role="dialog"], [aria-modal="true"], dialog')) return false;
+    if (getComputedStyle(el).position !== 'fixed') return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < innerWidth * 0.6 || rect.height < 36 || rect.height > 120) return false;
+    if (!alreadyMarked && rect.bottom < innerHeight - 2) return false;
+    return el.querySelectorAll(interactiveSelector).length >= 2;
+  }
+  function updateGlassBar(force) {
+    const now = performance.now();
+    if (!force && now - glassBarCheckedAt < 250) return;
+    glassBarCheckedAt = now;
+    if (glassBar && (!glassBar.isConnected || !isGlassBarCandidate(glassBar, true))) clearGlassBar();
+    if (glassBar) return;
+    let stack = [];
+    try { stack = document.elementsFromPoint(innerWidth / 2, innerHeight - 4); } catch (_) {}
+    for (const hit of stack) {
+      for (let el = hit; el && el !== document.body; el = el.parentElement) {
+        if (!isGlassBarCandidate(el, false)) continue;
+        glassBar = el;
+        el.setAttribute(GLASS_BAR, 'true');
+        // Einzelne Wrapper-Ebenen transparent schalten, damit das Glas nicht überdeckt wird.
+        let wrap = el;
+        for (let depth = 0; depth < 3 && wrap.children.length === 1; depth++) {
+          wrap = wrap.children[0];
+          if (wrap.matches(interactiveSelector)) break;
+          wrap.setAttribute(GLASS_WRAP, 'true');
+        }
+        document.documentElement.setAttribute('data-pinterest-clean-glass', 'true');
+        return;
+      }
+    }
+  }
   function update() {
     queued = false;
     if (!document.documentElement) return;
@@ -577,6 +655,7 @@
     // Lock browser zoom; minimum input sizing also avoids focus-scale changes.
     const viewportValue = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
     if (viewport.content !== viewportValue) viewport.content = viewportValue;
+    updateGlassBar(false);
     const cosmeticHidden = new Set();
     for (const rule of cosmetics) {
       try { document.querySelectorAll(rule.selector).forEach(el => cosmeticHidden.add(el)); } catch (_) {}

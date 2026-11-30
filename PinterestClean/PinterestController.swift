@@ -146,7 +146,7 @@ import WebKit
         loadingLabel.textAlignment = .center
         loadingLabel.numberOfLines = 0
         loadingLabel.isHidden = true
-        loadingRetry.setTitle("Try again", for: .normal)
+        LiquidGlass.style(loadingRetry, title: "Try again")
         loadingRetry.addTarget(self, action: #selector(reload), for: .touchUpInside)
         loadingRetry.isHidden = true
         let stack = UIStackView(arrangedSubviews: [spinner, loadingLabel, loadingRetry])
@@ -166,12 +166,12 @@ import WebKit
         view.addSubview(navigationProgress)
         NSLayoutConstraint.activate([
             loadingOverlay.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            loadingOverlay.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            loadingOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             loadingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             loadingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             stack.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
             splashMark.centerXAnchor.constraint(equalTo: loadingOverlay.centerXAnchor),
-            splashMark.centerYAnchor.constraint(equalTo: loadingOverlay.centerYAnchor),
+            splashMark.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
             splashMark.widthAnchor.constraint(equalToConstant: splashAnimationSpec?.markWidth ?? 103),
             splashMark.heightAnchor.constraint(equalToConstant: splashAnimationSpec?.markHeight ?? 102),
             stack.topAnchor.constraint(equalTo: splashMark.bottomAnchor, constant: 24),
@@ -299,10 +299,13 @@ import WebKit
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(webView, at: 0)
-        // System-bar backgrounds are edge-to-edge; web controls remain reachable.
+        // Oben bleibt die Statusleiste frei (Pinterest-Header). Unten läuft der WebView
+        // bis zum Bildschirmrand, damit Pins auch hinter dem Home-Indikator sichtbar sind
+        // und kein weißer Balken mehr entsteht. Die Safe Area meldet WebKit per
+        // env(safe-area-inset-bottom) an die Seite (viewport-fit=cover, siehe native.js).
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
@@ -379,9 +382,7 @@ import WebKit
         guard activeImageDownload == nil else { download.cancel { _ in }; return }
         activeImageDownload = download
         download.delegate = self
-        let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
-        panel.layer.cornerRadius = 16
-        panel.clipsToBounds = true
+        let panel = LiquidGlass.makeSurface(shape: .rounded(24), interactive: false)
         panel.translatesAutoresizingMaskIntoConstraints = false
         let title = UILabel()
         title.text = "Downloading image…"
@@ -393,7 +394,7 @@ import WebKit
         text.axis = .vertical
         text.spacing = 8
         let cancel = UIButton(type: .system)
-        cancel.setTitle("Cancel", for: .normal)
+        LiquidGlass.style(cancel, title: "Cancel")
         cancel.addTarget(self, action: #selector(cancelImageDownload), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [text, cancel])
         stack.spacing = 16
@@ -502,11 +503,7 @@ import WebKit
         errorLabel.textAlignment = .center
         errorLabel.numberOfLines = 0
         let retry = UIButton(type: .system)
-        var config = UIButton.Configuration.filled()
-        config.title = "Try again"
-        config.baseBackgroundColor = UIColor(red: 0.78, green: 0.09, blue: 0.18, alpha: 1)
-        config.cornerStyle = .capsule
-        retry.configuration = config
+        LiquidGlass.style(retry, title: "Try again", prominent: true, tint: LiquidGlass.accent)
         retry.addTarget(self, action: #selector(reload), for: .touchUpInside)
         [icon, errorLabel, retry].forEach(recovery.addArrangedSubview)
         view.addSubview(recovery)

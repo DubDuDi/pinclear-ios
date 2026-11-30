@@ -20,6 +20,14 @@ and account behavior. The app adds no address field or general browser tabs.
 
 ## App behavior
 
+- **Liquid Glass (iOS 26+):** native buttons (Try again, Cancel) and the
+  download panel use `UIGlassEffect` / `UIButton.Configuration.glass()` via
+  `Core/LiquidGlass.swift`, with blur/filled fallbacks on iOS 17–25.
+  Pinterest's fixed bottom navigation is restyled as a floating glass capsule
+  with CSS backdrop blur (web content cannot use native glass). System sheets,
+  action sheets and bar buttons adopt glass automatically when built with the
+  iOS 26+ SDK.
+
 - The WebView and its initial cosmetic protection load immediately. Compiled
   rules are reused by content hash; online-list parsing runs at utility
   priority off the main actor after the initial page has settled.
@@ -49,9 +57,11 @@ and account behavior. The app adds no address field or general browser tabs.
   app web views. The client never extracts or exports account tokens.
 - Full-width Pinterest content with a native status area locked to the stable
   Pinterest page/app theme. Scrolling never resamples or retints the status
-  bar; its text contrast follows the page theme. The bottom safe area may still
-  follow Pinterest's footer colour independently. The system controls the
-  home-indicator foreground, and both safe areas remain clear of controls.
+  bar; its text contrast follows the page theme. The web view extends to the
+  bottom screen edge, so pins also render behind the home indicator (no
+  separate bottom bar). Pinterest receives the inset via
+  `env(safe-area-inset-bottom)`. The system controls the home-indicator
+  foreground.
 - Native back swipe, loading and retry states, inline media,
   platform file uploads, password autofill, and interactive keyboard dismissal.
 - Image download actions from Pinterest's `i.pinimg.com` host and first-party

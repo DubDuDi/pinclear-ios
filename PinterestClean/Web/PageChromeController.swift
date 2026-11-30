@@ -48,6 +48,9 @@ import WebKit
             bottomArea.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             bottomArea.leadingAnchor.constraint(equalTo: view.leadingAnchor), bottomArea.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        // Der untere Streifen wird nicht mehr eingefärbt: der WebView reicht bis zum
+        // Bildschirmrand, Pins sollen auch unter dem Home-Indikator erscheinen.
+        bottomArea.isHidden = true
         if let palette { paint(palette) }
     }
     func attach(to webView: WKWebView) {
