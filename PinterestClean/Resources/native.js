@@ -1261,7 +1261,7 @@
         marks, (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)].join(' | '));
     }
     return 'safeTopVar=' + document.documentElement.style.getPropertyValue('--pc-safe-top') + ' env=' + safeTopInset() +
-      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n') + '\n\n=== HISTORY ===\n' + overlayHistory.join('\n');
+      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n') + '\n\n=== BLOCKED TOASTS ===\n' + toastLog.join('\n') + '\n\n=== HISTORY ===\n' + overlayHistory.join('\n');
   };
   document.addEventListener('pointerdown', rememberAnchor, { capture: true, passive: true });
   document.addEventListener('click', rememberAnchor, { capture: true, passive: true });
@@ -1383,7 +1383,39 @@
     reportChrome();
     schedule();
   };
+  // Sofort beim Einfügen ausblenden: Der Hinweis "Pin gemerkt auf ..." wird erkannt, sobald Pinterest ihn in die
+  // Seite schreibt (noch vor dem Zeichnen), egal wann das nach dem Tippen passiert.
+  const TOAST_TEXT = /(gemerkt|gespeichert)\s+auf\b|\bsaved\s+(to|in|on)\b|сохранен\S*\s+(в|на)\b/i;
+  const toastLog = [];
+  function blockSavedToast(node) {
+    try {
+      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+      if (!el || !el.isConnected) return;
+      const text = node.textContent || '';
+      if (text.length > 160 || !TOAST_TEXT.test(text)) return;
+      if (el.closest('[' + GLASS_BAR + '], [data-pinterest-clean-overlay]')) return;
+      let pill = null;
+      for (let n = el, depth = 0; n && n !== document.body && n !== document.documentElement && depth < 8; n = n.parentElement, depth++) {
+        const box = n.getBoundingClientRect();
+        if (box.height > 110 || box.width > innerWidth * 0.95) break;
+        pill = n;
+      }
+      if (!pill) pill = el;
+      pill.setAttribute('data-pinterest-clean-toast-block', 'true');
+      const chain = [];
+      for (let n = el, depth = 0; n && n !== document.body && depth < 6; n = n.parentElement, depth++) {
+        const box = n.getBoundingClientRect();
+        chain.push(n.tagName.toLowerCase() + '[' + getComputedStyle(n).position + ' ' + Math.round(box.left) + ',' + Math.round(box.top) + ' ' + Math.round(box.width) + 'x' + Math.round(box.height) + ']');
+      }
+      toastLog.push('BLOCKED "' + text.trim().slice(0, 50) + '" chain: ' + chain.join(' < '));
+      if (toastLog.length > 8) toastLog.shift();
+    } catch (_) {}
+  }
   const observer = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'childList') record.addedNodes.forEach(blockSavedToast);
+      else if (record.type === 'characterData') blockSavedToast(record.target);
+    }
     if (barHandler() && (!glassBar || !glassBar.isConnected)) urgentBarCheck();
     const affected = new Set();
     let gridChanged = false;
