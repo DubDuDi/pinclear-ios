@@ -211,7 +211,16 @@ import CryptoKit
             rules.append(["trigger": trigger, "action": ["type": "block"]])
         }
         // Login resources are untouched; cosmetic rules are only pin-specific.
-        rules.append(["trigger": ["url-filter": "^https://", "if-top-url": NavigationPolicy.roots.flatMap { root in ["^https://" + root.replacingOccurrences(of: ".", with: "\\.") + "/login", "^https://www\\." + root.replacingOccurrences(of: ".", with: "\\.") + "/login"] } + ["^https://[a-z][a-z]\\.pinterest\\.com/login"]], "action": ["type": "ignore-previous-rules"]])
+        var loginTopURLs: [String] = []
+        for root in NavigationPolicy.roots {
+            let escapedRoot: String = root.replacingOccurrences(of: ".", with: "\\.")
+            loginTopURLs.append("^https://" + escapedRoot + "/login")
+            loginTopURLs.append("^https://www\\." + escapedRoot + "/login")
+        }
+        loginTopURLs.append("^https://[a-z][a-z]\\.pinterest\\.com/login")
+        let loginTrigger: [String: Any] = ["url-filter": "^https://", "if-top-url": loginTopURLs]
+        let loginAction: [String: Any] = ["type": "ignore-previous-rules"]
+        rules.append(["trigger": loginTrigger, "action": loginAction])
         return String(data: try! JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]), encoding: .utf8)!
     }
     func userScript(enabled: Bool, nativeGeneration: Int = 0) -> WKUserScript {

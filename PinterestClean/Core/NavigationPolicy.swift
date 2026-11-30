@@ -8,16 +8,33 @@ enum NavigationPolicy {
     // Pinterest leitet Besucher je nach Land auf Subdomains um (z. B. https://de.pinterest.com/).
     // Ohne diese Hosts wurde die Weiterleitung beim erneuten Start blockiert und der Splash blieb ewig stehen.
     static let localeSubdomains = ["ar", "at", "au", "be", "br", "ca", "ch", "cl", "co", "cz", "de", "dk", "es", "fi", "fr", "gr", "hu", "id", "ie", "il", "in", "it", "jp", "kr", "mx", "nl", "no", "nz", "ph", "pl", "pt", "ro", "ru", "se", "sk", "th", "tr", "tw", "uk", "vn", "za"]
-    static let pinterestHosts: [String] = roots.flatMap { [$0, "www." + $0] } + localeSubdomains.map { $0 + ".pinterest.com" }
+    static let pinterestHosts: [String] = makePinterestHosts()
+    private static func makePinterestHosts() -> [String] {
+        var hosts: [String] = []
+        for root in roots {
+            hosts.append(root)
+            hosts.append("www." + root)
+        }
+        for code in localeSubdomains {
+            hosts.append(code + ".pinterest.com")
+        }
+        return hosts
+    }
     private static let pinterestHostSet = Set(pinterestHosts)
     /// Exakte Prüfung ohne Substring-Matching: bekannte Hosts oder eine unbekannte
     /// zweibuchstabige Länder-Subdomain direkt unter pinterest.com.
     static func isPinterestHost(_ host: String) -> Bool {
         let host = host.lowercased()
         if pinterestHostSet.contains(host) { return true }
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        return labels.count == 3 && labels[1] == "pinterest" && labels[2] == "com"
-            && labels[0].count == 2 && labels[0].allSatisfy { $0 >= "a" && $0 <= "z" }
+        let labels: [Substring] = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count == 3 else { return false }
+        guard labels[1] == "pinterest", labels[2] == "com" else { return false }
+        let code: String = String(labels[0])
+        guard code.utf8.count == 2 else { return false }
+        for byte in code.utf8 {
+            if byte < 97 || byte > 122 { return false }
+        }
+        return true
     }
     static func secureHost(_ url: URL) -> String? {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
