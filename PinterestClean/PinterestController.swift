@@ -515,7 +515,9 @@ import WebKit
         guard webView != nil else { return }
         let offset = webView.scrollView.contentOffset.y
         let shift = Int(min(max(offset + appliedTopInset, 0), appliedTopInset).rounded())
-        guard force || shift != lastTopShift else { return }
+        // Zwischenwerte höchstens im 2-pt-Takt an die Seite schicken (Enden immer).
+        let atEnd = shift == 0 || shift == Int(appliedTopInset.rounded())
+        guard force || (shift != lastTopShift && (atEnd || abs(shift - lastTopShift) >= 2)) else { return }
         lastTopShift = shift
         webView.evaluateJavaScript("if (document.documentElement) document.documentElement.style.setProperty('--pc-top-shift','\(shift)px');") { _, _ in }
     }

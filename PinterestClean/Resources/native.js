@@ -919,7 +919,7 @@
     const value = parseFloat(document.documentElement.style.getPropertyValue('--pc-safe-top'));
     return value > 0 ? value : safeTopInset();
   }
-  let topBarTimer = 0, topBarScanAt = 0;
+  let topBarTimer = 0, topBarScanAt = 0, lastFullTopScan = 0;
   function scheduleTopBars() {
     if (topBarTimer) return;
     const wait = Math.max(0, 90 - (performance.now() - topBarScanAt));
@@ -933,7 +933,9 @@
     const inset = topInset();
     if (!document.body || inset < 1) return;
     const hits = [];
-    for (const fraction of [0.1, 0.5, 0.9, 0.3, 0.7]) {
+    const fullScan = performance.now() - lastFullTopScan > 700;
+    if (fullScan) lastFullTopScan = performance.now();
+    for (const fraction of (fullScan ? [0.1, 0.5, 0.9, 0.3, 0.7] : [])) {
       for (const y of [3, inset * 0.5, inset - 4]) {
         try { hits.push(...document.elementsFromPoint(innerWidth * fraction, y)); } catch (_) {}
       }
@@ -1150,10 +1152,14 @@
     host.__pcShift = shift;
     host.style.setProperty('translate', '0 -' + shift + 'px', 'important');
   }
-  // Der Hinweis "Pin gemerkt auf ..." liegt hinter der nativen Leiste und lässt sich nicht zuverlässig verschieben:
-  // Er wird stattdessen ausgeblendet.
+  // Der Hinweis "Pin gemerkt auf ..." liegt sonst hinter der nativen Leiste: nach oben schieben, als Glas-Kapsel.
   function claimToast(host) {
-    if (!host.hasAttribute('data-pinterest-clean-toast-block')) host.setAttribute('data-pinterest-clean-toast-block', 'true');
+    if (!host.hasAttribute(TOAST_HOST_ATTR)) {
+      host.setAttribute(TOAST_HOST_ATTR, 'true');
+      findToastPanel(host).setAttribute(TOAST_ATTR, 'true');
+      [0, 120, 300, 700, 1500, 2600, 4000].forEach(delay => setTimeout(() => { if (host.isConnected && host.hasAttribute(TOAST_HOST_ATTR)) liftToast(host); }, delay));
+    }
+    liftToast(host);
   }
   function updateToasts() {
     if (!document.body) return;
@@ -1189,6 +1195,11 @@
       }
     }
     for (const host of candidates) claimToast(host);
+    document.querySelectorAll('[' + TOAST_HOST_ATTR + ']').forEach(host => {
+      if (!host.isConnected || !(host.textContent || '').trim() || getComputedStyle(host).display === 'none') {
+        host.style.removeProperty('translate'); host.__pcShift = 0; releaseToast(host);
+      } else liftToast(host);
+    });
   }
   // ---- Merken-Auswahl als Overlay ----
   const OVERLAY_ATTR = 'data-pinterest-clean-overlay';
@@ -1246,6 +1257,15 @@
     overlayHistory.push('--- ' + label + ' shift=' + topShift() + ' @' + Math.round(performance.now()) + 'ms layoutH=' + Math.round(layoutHeight()) + '\n' + rows.join('\n'));
     if (overlayHistory.length > 6) overlayHistory.shift();
   }
+  function frameInfo() {
+    const out = [];
+    document.querySelectorAll('iframe').forEach(f => {
+      const b = f.getBoundingClientRect();
+      out.push('iframe ' + (f.src || '').slice(0, 60) + ' ' + Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
+    });
+    for (const el of document.querySelectorAll('*')) if (el.shadowRoot) out.push('shadow-host ' + el.tagName.toLowerCase() + '#' + (el.id || '') + ' ' + String(el.className || '').slice(0, 30));
+    return out.slice(0, 30).join('\n');
+  }
   window.__pinterestCleanDump = () => {
     const rows = [];
     for (const el of document.querySelectorAll('body *')) {
@@ -1261,7 +1281,7 @@
         marks, (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)].join(' | '));
     }
     return 'safeTopVar=' + document.documentElement.style.getPropertyValue('--pc-safe-top') + ' env=' + safeTopInset() +
-      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n') + '\n\n=== BLOCKED TOASTS ===\n' + toastLog.join('\n') + '\n\n=== HISTORY ===\n' + overlayHistory.join('\n');
+      ' vw=' + innerWidth + ' vh=' + innerHeight + ' scrollY=' + Math.round(scrollY) + '\n' + rows.join('\n') + '\n\n=== FRAMES/SHADOW ===\n' + frameInfo() + '\n\n=== TOASTS ===\n' + toastLog.join('\n') + '\n\n=== HISTORY ===\n' + overlayHistory.join('\n');
   };
   document.addEventListener('pointerdown', rememberAnchor, { capture: true, passive: true });
   document.addEventListener('click', rememberAnchor, { capture: true, passive: true });
@@ -1389,25 +1409,30 @@
   const toastLog = [];
   function blockSavedToast(node) {
     try {
-      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-      if (!el || !el.isConnected) return;
-      const text = node.textContent || '';
-      if (text.length > 160 || !TOAST_TEXT.test(text)) return;
-      if (el.closest('[' + GLASS_BAR + '], [data-pinterest-clean-overlay]')) return;
+      const start = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+      if (!start || !start.isConnected) return;
+      // Pinterest schreibt den Hinweis oft stückweise ("Gemerkt", "auf", Pinnwand-Name): deshalb auch die Eltern prüfen.
+      let match = null;
+      for (let n = start, depth = 0; n && n !== document.body && n !== document.documentElement && depth < 6; n = n.parentElement, depth++) {
+        const text = n.textContent || '';
+        if (text.length > 160) break;
+        if (TOAST_TEXT.test(text)) { match = n; break; }
+      }
+      if (!match || match.closest('[' + GLASS_BAR + '], [data-pinterest-clean-overlay], [data-pinterest-clean-sheet-panel]')) return;
       let pill = null;
-      for (let n = el, depth = 0; n && n !== document.body && n !== document.documentElement && depth < 8; n = n.parentElement, depth++) {
+      for (let n = match, depth = 0; n && n !== document.body && n !== document.documentElement && depth < 8; n = n.parentElement, depth++) {
         const box = n.getBoundingClientRect();
         if (box.height > 110 || box.width > innerWidth * 0.95) break;
         pill = n;
       }
-      if (!pill) pill = el;
-      pill.setAttribute('data-pinterest-clean-toast-block', 'true');
+      if (!pill) pill = match;
+      claimToast(pill);
       const chain = [];
-      for (let n = el, depth = 0; n && n !== document.body && depth < 6; n = n.parentElement, depth++) {
+      for (let n = match, depth = 0; n && n !== document.body && depth < 6; n = n.parentElement, depth++) {
         const box = n.getBoundingClientRect();
         chain.push(n.tagName.toLowerCase() + '[' + getComputedStyle(n).position + ' ' + Math.round(box.left) + ',' + Math.round(box.top) + ' ' + Math.round(box.width) + 'x' + Math.round(box.height) + ']');
       }
-      toastLog.push('BLOCKED "' + text.trim().slice(0, 50) + '" chain: ' + chain.join(' < '));
+      toastLog.push('CLAIMED "' + (match.textContent || '').trim().slice(0, 50) + '" chain: ' + chain.join(' < '));
       if (toastLog.length > 8) toastLog.shift();
     } catch (_) {}
   }
